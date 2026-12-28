@@ -10,33 +10,160 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as LoggInnRouteImport } from './routes/logg-inn'
+import { Route as AuthenticatedGjoremalRouteImport } from './routes/_authenticated/gjoremal'
+import { Route as AuthenticatedHandlelisteRouteImport } from './routes/_authenticated/handleliste'
+import { Route as ApiUploadRouteImport } from './routes/api/upload'
+import { Route as BliMedTokenRouteImport } from './routes/bli-med.$token'
+import { Route as AuthenticatedDroftingIndexRouteImport } from './routes/_authenticated/drofting.index'
+import { Route as AuthenticatedDroftingTopicIdRouteImport } from './routes/_authenticated/drofting.$topicId'
+import { Route as AuthenticatedRomRoomIdRouteImport } from './routes/_authenticated/rom.$roomId'
+import { Route as ApiFilesIdRouteImport } from './routes/api/files.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedRoute = AuthenticatedRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoggInnRoute = LoggInnRouteImport.update({
+  id: '/logg-inn',
+  path: '/logg-inn',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedGjoremalRoute = AuthenticatedGjoremalRouteImport.update({
+  id: '/gjoremal',
+  path: '/gjoremal',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedHandlelisteRoute =
+  AuthenticatedHandlelisteRouteImport.update({
+    id: '/handleliste',
+    path: '/handleliste',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const ApiUploadRoute = ApiUploadRouteImport.update({
+  id: '/api/upload',
+  path: '/api/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BliMedTokenRoute = BliMedTokenRouteImport.update({
+  id: '/bli-med/$token',
+  path: '/bli-med/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedDroftingIndexRoute =
+  AuthenticatedDroftingIndexRouteImport.update({
+    id: '/drofting/',
+    path: '/drofting/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedDroftingTopicIdRoute =
+  AuthenticatedDroftingTopicIdRouteImport.update({
+    id: '/drofting/$topicId',
+    path: '/drofting/$topicId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedRomRoomIdRoute = AuthenticatedRomRoomIdRouteImport.update({
+  id: '/rom/$roomId',
+  path: '/rom/$roomId',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const ApiFilesIdRoute = ApiFilesIdRouteImport.update({
+  id: '/api/files/$id',
+  path: '/api/files/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/logg-inn': typeof LoggInnRoute
+  '/gjoremal': typeof AuthenticatedGjoremalRoute
+  '/handleliste': typeof AuthenticatedHandlelisteRoute
+  '/api/upload': typeof ApiUploadRoute
+  '/bli-med/$token': typeof BliMedTokenRoute
+  '/drofting/$topicId': typeof AuthenticatedDroftingTopicIdRoute
+  '/rom/$roomId': typeof AuthenticatedRomRoomIdRoute
+  '/api/files/$id': typeof ApiFilesIdRoute
+  '/drofting/': typeof AuthenticatedDroftingIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/logg-inn': typeof LoggInnRoute
+  '/gjoremal': typeof AuthenticatedGjoremalRoute
+  '/handleliste': typeof AuthenticatedHandlelisteRoute
+  '/api/upload': typeof ApiUploadRoute
+  '/bli-med/$token': typeof BliMedTokenRoute
+  '/drofting/$topicId': typeof AuthenticatedDroftingTopicIdRoute
+  '/rom/$roomId': typeof AuthenticatedRomRoomIdRoute
+  '/api/files/$id': typeof ApiFilesIdRoute
+  '/drofting': typeof AuthenticatedDroftingIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/logg-inn': typeof LoggInnRoute
+  '/_authenticated/gjoremal': typeof AuthenticatedGjoremalRoute
+  '/_authenticated/handleliste': typeof AuthenticatedHandlelisteRoute
+  '/api/upload': typeof ApiUploadRoute
+  '/bli-med/$token': typeof BliMedTokenRoute
+  '/_authenticated/drofting/$topicId': typeof AuthenticatedDroftingTopicIdRoute
+  '/_authenticated/rom/$roomId': typeof AuthenticatedRomRoomIdRoute
+  '/api/files/$id': typeof ApiFilesIdRoute
+  '/_authenticated/drofting/': typeof AuthenticatedDroftingIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/logg-inn'
+    | '/gjoremal'
+    | '/handleliste'
+    | '/api/upload'
+    | '/bli-med/$token'
+    | '/drofting/$topicId'
+    | '/rom/$roomId'
+    | '/api/files/$id'
+    | '/drofting/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/logg-inn'
+    | '/gjoremal'
+    | '/handleliste'
+    | '/api/upload'
+    | '/bli-med/$token'
+    | '/drofting/$topicId'
+    | '/rom/$roomId'
+    | '/api/files/$id'
+    | '/drofting'
+  id:
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/logg-inn'
+    | '/_authenticated/gjoremal'
+    | '/_authenticated/handleliste'
+    | '/api/upload'
+    | '/bli-med/$token'
+    | '/_authenticated/drofting/$topicId'
+    | '/_authenticated/rom/$roomId'
+    | '/api/files/$id'
+    | '/_authenticated/drofting/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  LoggInnRoute: typeof LoggInnRoute
+  ApiUploadRoute: typeof ApiUploadRoute
+  BliMedTokenRoute: typeof BliMedTokenRoute
+  ApiFilesIdRoute: typeof ApiFilesIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +175,106 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/logg-inn': {
+      id: '/logg-inn'
+      path: '/logg-inn'
+      fullPath: '/logg-inn'
+      preLoaderRoute: typeof LoggInnRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/gjoremal': {
+      id: '/_authenticated/gjoremal'
+      path: '/gjoremal'
+      fullPath: '/gjoremal'
+      preLoaderRoute: typeof AuthenticatedGjoremalRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/handleliste': {
+      id: '/_authenticated/handleliste'
+      path: '/handleliste'
+      fullPath: '/handleliste'
+      preLoaderRoute: typeof AuthenticatedHandlelisteRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/api/upload': {
+      id: '/api/upload'
+      path: '/api/upload'
+      fullPath: '/api/upload'
+      preLoaderRoute: typeof ApiUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bli-med/$token': {
+      id: '/bli-med/$token'
+      path: '/bli-med/$token'
+      fullPath: '/bli-med/$token'
+      preLoaderRoute: typeof BliMedTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/drofting/': {
+      id: '/_authenticated/drofting/'
+      path: '/drofting'
+      fullPath: '/drofting/'
+      preLoaderRoute: typeof AuthenticatedDroftingIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/drofting/$topicId': {
+      id: '/_authenticated/drofting/$topicId'
+      path: '/drofting/$topicId'
+      fullPath: '/drofting/$topicId'
+      preLoaderRoute: typeof AuthenticatedDroftingTopicIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/rom/$roomId': {
+      id: '/_authenticated/rom/$roomId'
+      path: '/rom/$roomId'
+      fullPath: '/rom/$roomId'
+      preLoaderRoute: typeof AuthenticatedRomRoomIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/api/files/$id': {
+      id: '/api/files/$id'
+      path: '/api/files/$id'
+      fullPath: '/api/files/$id'
+      preLoaderRoute: typeof ApiFilesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface AuthenticatedRouteChildren {
+  AuthenticatedGjoremalRoute: typeof AuthenticatedGjoremalRoute
+  AuthenticatedHandlelisteRoute: typeof AuthenticatedHandlelisteRoute
+  AuthenticatedDroftingTopicIdRoute: typeof AuthenticatedDroftingTopicIdRoute
+  AuthenticatedRomRoomIdRoute: typeof AuthenticatedRomRoomIdRoute
+  AuthenticatedDroftingIndexRoute: typeof AuthenticatedDroftingIndexRoute
+}
+
+const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedGjoremalRoute: AuthenticatedGjoremalRoute,
+  AuthenticatedHandlelisteRoute: AuthenticatedHandlelisteRoute,
+  AuthenticatedDroftingTopicIdRoute: AuthenticatedDroftingTopicIdRoute,
+  AuthenticatedRomRoomIdRoute: AuthenticatedRomRoomIdRoute,
+  AuthenticatedDroftingIndexRoute: AuthenticatedDroftingIndexRoute,
+}
+
+const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
+  AuthenticatedRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  LoggInnRoute: LoggInnRoute,
+  ApiUploadRoute: ApiUploadRoute,
+  BliMedTokenRoute: BliMedTokenRoute,
+  ApiFilesIdRoute: ApiFilesIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

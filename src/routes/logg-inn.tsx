@@ -1,0 +1,125 @@
+import { useState } from "react";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Copy } from "lucide-react";
+import { toast } from "sonner";
+import { RouteError, RouteNotFound } from "@/components/app/route-states";
+import { AuthShell } from "@/components/app/auth-shell";
+import { Field } from "@/components/app/basics";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { createHomeFn, joinHomeFn } from "@/lib/auth.functions";
+import { pageHead } from "@/lib/head";
+import { sessionQuery } from "@/lib/queries";
+
+export const Route = createFileRoute("/logg-inn")({
+  head: () => pageHead("Kom i gang", "Bli med i husstandens oppussingsplan med den felles koden."),
+  loader: async ({ context }) => {
+    const session = await context.queryClient.fetchQuery(sessionQuery);
+    if (session.member) throw redirect({ to: "/gjoremal" });
+    return null;
+  },
+  component: LoginPage,
+  errorComponent: RouteError,
+  notFoundComponent: RouteNotFound,
+});
+
+function LoginPage() {
+  const { data: session } = useSuspenseQuery(sessionQuery);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const createHome = useServerFn(createHomeFn);
+  const joinHome = useServerFn(joinHomeFn);
+  const [homeName, setHomeName] = useState("");
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [newCode, setNewCode] = useState<string | null>(null);
+
+  async function enter() {
+    await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+    await navigate({ to: "/gjoremal" });
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (!session.homeExists) {
+        const res = await createHome({ data: { homeName: homeName.trim(), name: name.trim() } });
+        if (res.ok) setNewCode(res.code);
+        else {
+          await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
+          setError("Boligen er allerede opprettet. Skriv inn husstandens kode.");
+        }
+      } else {
+        const res = await joinHome({ data: { code, name: name.trim() } });
+        if (res.ok) await enter();
+        else setError(res.error === "blocked" ? "For mange forsøk. Vent litt og prøv igjen." : "Koden stemmer ikke. Sjekk den og prøv igjen.");
+      }
+    } catch {
+      setError("Noe gikk galt. Prøv igjen.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (newCode) {
+    return (
+      <AuthShell title="Boligen er klar" text="Dette er husstandens kode. Ta vare på den – den vises bare nå. De andre kan også bli med via en invitasjonslenke fra «Mer».">
+        <div className="rounded-2xl border border-border bg-card p-5 text-center shadow-card">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Husstandskode</p>
+          <p className="mt-2 font-display text-3xl font-bold tracking-widest text-primary" data-testid="home-code">
+            {newCode}
+          </p>
+          <Button
+            variant="outline"
+            className="mt-4 gap-2"
+            onClick={() => {
+              void navigator.clipboard.writeText(newCode).then(() => toast.success("Koden er kopiert"));
+            }}
+          >
+            <Copy className="size-4" /> Kopier koden
+          </Button>
+        </div>
+        <Button size="lg" className="mt-5 w-full" onClick={() => void enter()}>
+          Fortsett til appen
+        </Button>
+      </AuthShell>
+    );
+  }
+
+  const creating = !session.homeExists;
+  return (
+    <AuthShell
+      title="Rom for rom"
+      text={creating ? "Opprett boligen dere skal pusse opp. Du får en kode de andre i husstanden bruker for å bli med." : "Skriv inn husstandens kode og navnet ditt. Du trenger bare gjøre dette én gang på denne telefonen."}
+    >
+      <form onSubmit={submit} className="grid gap-4">
+        {creating ? (
+          <Field label="Navn på boligen" htmlFor="home-name">
+            <Input id="home-name" value={homeName} onChange={(e) => setHomeName(e.target.value)} placeholder="F.eks. Leiligheten i Storgata" className="h-12 text-base" autoComplete="off" />
+          </Field>
+        ) : (
+          <Field label="Husstandskode" htmlFor="home-code">
+            <Input id="home-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" className="h-12 text-base tracking-widest uppercase" autoComplete="off" autoCapitalize="characters" />
+          </Field>
+        )}
+        <Field label="Navnet ditt" htmlFor="member-name">
+          <Input id="member-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Fornavn" className="h-12 text-base" autoComplete="given-name" />
+        </Field>
+        {error ? (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <Button type="submit" size="lg" disabled={busy || !name.trim() || (creating ? !homeName.trim() : !code.trim())}>
+          {creating ? "Opprett boligen" : "Bli med"}
+        </Button>
+      </form>
+    </AuthShell>
+  );
+}
