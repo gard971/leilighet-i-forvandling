@@ -4,6 +4,8 @@ En nettapp laget for mobil, som legges til på hjemskjermen på iPhone og Androi
 
 Appen heter "Rom for rom", og det er navnet som vises under ikonet på hjemskjermen.
 
+Appen får et eget, spesiallaget ikon som passer til navnet (en enkel plantegning-figur), brukt både som ikon på hjemskjermen og i nettleserfanen. Standardikonet fra Lovable brukes ikke.
+
 ## Innlogging – så enkelt som mulig
 
 - Ingen e-post og ingen passord å huske. Husstanden har én felles kode; første gang på en ny telefon skriver du koden (eller åpner invitasjonslenken) og velger navnet ditt.
@@ -98,7 +100,7 @@ Viktig om varsler på iPhone: de fungerer bare når appen er lagt til på hjemsk
 - Data: `rooms` (navn, farge, polygon i prosentkoordinater, plantegning), `floorplans`, `tasks`, `discussion_topics`, `discussion_proposals`, `proposal_votes`, `discussion_comments`, `attachments`, `shopping_items`, `notification_prefs`.
 - Filer: lagres i en mappe på serveren (`UPLOAD_DIR`) og hentes gjennom serveren for innloggede. Bilder skaleres ned på telefonen før opplasting.
 - Plantegning: serverfunksjon sender bildet til en bildemodell hos en AI-leverandør med deres egen nøkkel (ikke via Lovable, siden det ikke kan forutsettes å virke utenfor Lovable), med strukturert svar (romnavn + polygon). PDF gjøres om til bilde først. Rom tegnes som SVG-lag over bildet, med knipe-zoom og panorering. Uten nøkkel fungerer alt annet, og rom tegnes inn for hånd.
-- Hjemskjerm: manifest og ikoner, `display: standalone`, uten offline-buffer.
+- Hjemskjerm: manifest og ikoner, `display: standalone`, uten offline-buffer. Ikonet genereres og legges inn som favicon, `apple-touch-icon` og manifest-ikoner (192, 512 og maskerbar); standard favicon fjernes.
 - Varsler: standard Web Push (VAPID) uten tredjepartstjeneste. Nøkkelpar genereres og lagres som hemmelighet; den offentlige nøkkelen brukes i nettleseren. En egen, liten varsel-service-worker (kun `push` og `notificationclick`, ingen mellomlagring av appen) registreres bare i den publiserte appen. Abonnementer lagres i `push_subscriptions` per bruker og enhet. Serverfunksjoner sender til øvrige medlemmer, filtrert på `notification_prefs`, og sletter utløpte abonnementer (404/410). Handlelistevarsler samles med kort forsinkelse. Første byggesteg for varsler er å bekrefte at sendingen kjører i appens servermiljø. Pop-up-en vises når appen kjører som hjemskjerm-app (`display-mode: standalone`), tillatelse ikke er avklart og den ikke er vist før på enheten.
 - Direkte oppdatering av handleliste, gjøremål og kommentarer via en åpen strøm fra serveren (SSE), med jevnlig henting som reserve.
 - Tester for reglene: varsler går ikke til den som handlet, avskrudde varseltyper sendes ikke, og summene i handlelisten.
