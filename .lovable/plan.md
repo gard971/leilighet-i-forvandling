@@ -1,8 +1,8 @@
-# Oppussingsplanlegger for leiligheten
+# Rom for rom – oppussingsplanlegger for leiligheten
 
 En nettapp laget for mobil, som legges til på hjemskjermen på iPhone og Android og oppfører seg som en vanlig app: eget ikon, fullskjerm og varsler. Én bolig, delt av alle i husstanden. All tekst på norsk.
 
-Navnet er satt til "Oppuss" inntil dere velger noe annet.
+Appen heter "Rom for rom", og det er navnet som vises under ikonet på hjemskjermen.
 
 ## Innlogging – så enkelt som mulig
 
