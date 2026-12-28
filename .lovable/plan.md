@@ -75,8 +75,8 @@ Viktig om varsler på iPhone: de fungerer bare når appen er lagt til på hjemsk
 
 ## Dette trenger jeg fra dere underveis
 
-- En gratis konto hos OneSignal, tjenesten som leverer varslene. Dere kobler den til via et kort i chatten.
-- Appen må publiseres før varsler kan testes, og adressen legges inn hos OneSignal. Jeg gir trinn-for-trinn når vi kommer dit. Varsler fungerer ikke i forhåndsvisningen.
+- Ingen ekstra konto eller tjeneste. Varslene er vanlige push-varsler som sendes rett fra appen, og appen skal ikke i App Store, TestFlight eller Google Play.
+- Appen må publiseres før varsler kan testes, og hver person må legge den til på hjemskjermen og trykke "Skru på varsler" én gang. Varsler fungerer ikke i forhåndsvisningen.
 
 ## Byggerekkefølge
 
@@ -95,7 +95,7 @@ Viktig om varsler på iPhone: de fungerer bare når appen er lagt til på hjemsk
 - Filer: privat lagringsbøtte, vist med signerte lenker. Bilder skaleres ned på telefonen før opplasting.
 - Plantegning: serverfunksjon sender bildet til en bildemodell via Lovable AI Gateway med strukturert svar (romnavn + polygon). PDF gjøres om til bilde først. Rom tegnes som SVG-lag over bildet, med knipe-zoom og panorering.
 - Hjemskjerm: manifest og ikoner, `display: standalone`, uten offline-buffer.
-- Varsler: OneSignal-kobling. Web SDK i nettleseren med `OneSignal.login(bruker-id)`, sending fra serverfunksjoner til `external_id` for øvrige medlemmer, filtrert på `notification_prefs`, med `idempotency_key`. Handlelistevarsler samles med kort forsinkelse.
+- Varsler: standard Web Push (VAPID) uten tredjepartstjeneste. Nøkkelpar genereres og lagres som hemmelighet; den offentlige nøkkelen brukes i nettleseren. En egen, liten varsel-service-worker (kun `push` og `notificationclick`, ingen mellomlagring av appen) registreres bare i den publiserte appen. Abonnementer lagres i `push_subscriptions` per bruker og enhet. Serverfunksjoner sender til øvrige medlemmer, filtrert på `notification_prefs`, og sletter utløpte abonnementer (404/410). Handlelistevarsler samles med kort forsinkelse. Første byggesteg for varsler er å bekrefte at sendingen kjører i appens servermiljø.
 - Sanntid på handleliste, gjøremål og kommentarer.
 - Tester for reglene: varsler går ikke til den som handlet, avskrudde varseltyper sendes ikke, og summene i handlelisten.
 
