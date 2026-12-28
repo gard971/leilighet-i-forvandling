@@ -1,0 +1,260 @@
+import { useEffect, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Bell, Check, Copy, LogOut, Plus, Share2, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { PageHeader, PersonDot } from "@/components/app/basics";
+import { Confirm } from "@/components/app/confirm";
+import { useEnablePush } from "@/components/app/push-prompt";
+import { RouteError, RouteNotFound } from "@/components/app/route-states";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { useAction, useSimpleAction } from "@/hooks/use-action";
+import { createInviteFn, logoutFn, regenerateCodeFn } from "@/lib/auth.functions";
+import { NOTIFICATION_TYPES } from "@/lib/constants";
+import { deleteRoom, saveRoom } from "@/lib/data.functions";
+import { pageHead } from "@/lib/head";
+import { sendTestPush, setPushPref } from "@/lib/push.functions";
+import { getPushStatus, type PushStatus } from "@/lib/push-client";
+import { membersQuery, pushQuery, roomsQuery } from "@/lib/queries";
+import type { Room } from "@/lib/types";
+
+export const Route = createFileRoute("/_authenticated/mer")({
+  head: () => pageHead("Mer", "Rom, medlemmer, invitasjon og varsler."),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(roomsQuery),
+      context.queryClient.ensureQueryData(membersQuery),
+      context.queryClient.ensureQueryData(pushQuery),
+    ]),
+  component: MorePage,
+  errorComponent: RouteError,
+  notFoundComponent: RouteNotFound,
+});
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-2 px-4">
+      <h2 className="px-1 text-sm font-semibold text-muted-foreground">{title}</h2>
+      <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 shadow-card">{children}</div>
+    </section>
+  );
+}
+
+function RoomRow({ room }: { room: Room }) {
+  const [name, setName] = useState(room.name);
+  const save = useAction(saveRoom, [["rooms"]]);
+  const remove = useAction(deleteRoom, [["rooms"], ["tasks"], ["topics"], ["shopping"]]);
+  const changed = name.trim() !== room.name && name.trim().length > 0;
+  return (
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+      <span className="size-3 rounded-full" style={{ backgroundColor: room.color }} />
+      <Input value={name} onChange={(e) => setName(e.target.value)} aria-label={`Navn på ${room.name}`} className="h-10 text-base" />
+      <span className="flex items-center">
+        {changed ? (
+          <Button size="icon" variant="ghost" aria-label="Lagre navn" disabled={save.isPending} onClick={() => save.mutate({ id: room.id, name: name.trim() })}>
+            <Check className="size-4" />
+          </Button>
+        ) : null}
+        <Confirm
+          trigger={
+            <Button size="icon" variant="ghost" className="text-muted-foreground" aria-label={`Slett ${room.name}`}>
+              <Trash2 className="size-4" />
+            </Button>
+          }
+          title={`Slette ${room.name}?`}
+          text="Gjøremål, temaer og varer som hører til rommet beholdes, men står da uten rom."
+          action="Slett"
+          onConfirm={() => remove.mutate({ id: room.id })}
+        />
+      </span>
+    </li>
+  );
+}
+
+const STATUS_TEXT: Record<PushStatus, string> = {
+  granted: "Varsler er skrudd på for denne enheten.",
+  default: "Varsler er ikke skrudd på for denne enheten ennå.",
+  denied: "Varsler er blokkert. Tillat dem for appen i telefonens innstillinger.",
+  "needs-install": "På iPhone må appen legges til på hjemskjermen og åpnes derfra før varsler kan skrus på.",
+  preview: "Varsler virker ikke i forhåndsvisningen. Åpne den ferdige appen fra hjemskjermen.",
+  unsupported: "Denne nettleseren støtter ikke varsler.",
+};
+
+function MorePage() {
+  const { member } = Route.useRouteContext();
+  const { data: rooms } = useSuspenseQuery(roomsQuery);
+  const { data: members } = useSuspenseQuery(membersQuery);
+  const { data: push } = useSuspenseQuery(pushQuery);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [newRoom, setNewRoom] = useState("");
+  const [invite, setInvite] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const addRoom = useAction(saveRoom, [["rooms"]]);
+  const setPref = useAction(setPushPref, [["push"]]);
+  const createInvite = useSimpleAction(createInviteFn);
+  const newCode = useSimpleAction(regenerateCodeFn);
+  const logout = useSimpleAction(logoutFn);
+  const test = useSimpleAction(sendTestPush);
+  const enable = useEnablePush();
+
+  useEffect(() => setStatus(getPushStatus()), []);
+
+  async function share(link: string) {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Rom for rom", text: "Bli med i oppussingsplanen vår", url: link });
+        return;
+      } catch {
+        // The share sheet was closed: fall back to copying.
+      }
+    }
+    await navigator.clipboard.writeText(link);
+    toast.success("Lenken er kopiert");
+  }
+
+  return (
+    <div className="grid gap-6 pb-6">
+      <PageHeader title="Mer" subtitle={member.homeName} />
+
+      <Card title="Rom">
+        {rooms.length > 0 ? (
+          <ul className="grid gap-2">
+            {rooms.map((r) => (
+              <RoomRow key={r.id} room={r} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">Ingen rom ennå. Legg til rom her, eller last opp en plantegning.</p>
+        )}
+        <form
+          className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newRoom.trim()) return;
+            addRoom.mutate({ id: null, name: newRoom.trim() }, { onSuccess: () => setNewRoom("") });
+          }}
+        >
+          <Input value={newRoom} onChange={(e) => setNewRoom(e.target.value)} placeholder="Nytt rom, f.eks. Kjøkken" aria-label="Nytt rom" className="h-11 text-base" />
+          <Button type="submit" className="h-11 gap-1" disabled={addRoom.isPending || !newRoom.trim()}>
+            <Plus className="size-4" /> Legg til
+          </Button>
+        </form>
+      </Card>
+
+      <Card title="Husstanden">
+        <ul className="grid gap-2">
+          {members.map((m) => (
+            <li key={m.id} className="flex items-center gap-2.5 text-base text-foreground">
+              <PersonDot name={m.name} color={m.color} />
+              <span className="truncate">{m.name}</span>
+              {m.id === member.id ? <span className="text-xs text-muted-foreground">(deg)</span> : null}
+            </li>
+          ))}
+        </ul>
+        <Button
+          variant="secondary"
+          className="gap-2"
+          disabled={createInvite.isPending}
+          onClick={() =>
+            createInvite.mutate(undefined, {
+              onSuccess: (res) => {
+                const link = `${window.location.origin}/bli-med/${res.token}`;
+                setInvite(link);
+                void share(link);
+              },
+            })
+          }
+        >
+          <Share2 className="size-4" /> Inviter noen
+        </Button>
+        {invite ? (
+          <div className="grid gap-1.5">
+            <p className="text-xs text-muted-foreground">Lenken virker i 7 dager. Den som åpner den, skriver bare navnet sitt.</p>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <Input readOnly value={invite} aria-label="Invitasjonslenke" className="h-10 text-sm" onFocus={(e) => e.target.select()} />
+              <Button variant="outline" size="icon" aria-label="Kopier lenke" onClick={() => void navigator.clipboard.writeText(invite).then(() => toast.success("Lenken er kopiert"))}>
+                <Copy className="size-4" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        <Confirm
+          trigger={
+            <Button variant="ghost" className="justify-start px-0 text-muted-foreground">
+              Lag ny husstandskode
+            </Button>
+          }
+          title="Lage ny husstandskode?"
+          text="Den gamle koden slutter å virke, og alle andre må bli med på nytt med ny kode eller invitasjon."
+          action="Lag ny kode"
+          onConfirm={() => newCode.mutate(undefined, { onSuccess: (res) => setCode(res.code) })}
+        />
+        {code ? (
+          <p className="rounded-xl bg-brand-soft px-3 py-2 text-sm text-foreground">
+            Ny kode: <strong className="font-display tracking-widest">{code}</strong>. Ta vare på den – den vises bare nå.
+          </p>
+        ) : null}
+      </Card>
+
+      <Card title="Varsler">
+        <p className="flex items-start gap-2 text-sm text-foreground">
+          <Bell className="mt-0.5 size-4 shrink-0 text-brand" />
+          <span>{status ? STATUS_TEXT[status] : "Sjekker varsler …"}</span>
+        </p>
+        {status === "default" ? (
+          <Button onClick={() => void enable().then(() => setStatus(getPushStatus()))}>Skru på varsler</Button>
+        ) : null}
+        {status === "granted" ? (
+          <Button
+            variant="outline"
+            disabled={test.isPending}
+            onClick={() =>
+              void enable().then((ok) => {
+                if (ok) test.mutate(undefined, { onSuccess: (res) => toast(res.sent > 0 ? "Testvarsel sendt" : "Fant ingen enhet å sende til") });
+              })
+            }
+          >
+            Send testvarsel
+          </Button>
+        ) : null}
+        <ul className="grid gap-3 border-t border-border pt-3">
+          {NOTIFICATION_TYPES.map((t) => (
+            <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+              <label htmlFor={`pref-${t.id}`} className="text-base text-foreground">
+                {t.label}
+              </label>
+              <Switch
+                id={`pref-${t.id}`}
+                checked={push.prefs[t.id] !== false}
+                disabled={setPref.isPending}
+                onCheckedChange={(enabled) => setPref.mutate({ type: t.id, enabled })}
+              />
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <div className="px-4">
+        <Button
+          variant="ghost"
+          className="w-full gap-2 text-muted-foreground"
+          disabled={logout.isPending}
+          onClick={() =>
+            logout.mutate(undefined, {
+              onSuccess: () => {
+                queryClient.clear();
+                void navigate({ to: "/logg-inn" });
+              },
+            })
+          }
+        >
+          <LogOut className="size-4" /> Logg ut på denne enheten
+        </Button>
+      </div>
+    </div>
+  );
+}

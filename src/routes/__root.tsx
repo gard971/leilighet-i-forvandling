@@ -132,6 +132,10 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  // Marks the page as interactive once the client code has loaded.
+  useEffect(() => {
+    document.documentElement.dataset["ready"] = "1";
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

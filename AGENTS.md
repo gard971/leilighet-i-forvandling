@@ -28,3 +28,14 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Self-hosted target: the app must run as a plain Node server (`NITRO_PRESET=node-server`) with no Lovable Cloud, AI Gateway or connectors at runtime. Why: the owner hosts it cheaply on their own server.
+- All database access goes through `src/lib/db.server.ts` (`q`), which uses PostgreSQL when `DATABASE_URL` is set and embedded PGlite otherwise; the schema lives there as idempotent `create table if not exists`. Why: one code path for preview and self-hosting, no migration tool.
+- SQL must work on both drivers: `$n` parameters, text ids from `newId()`, `count(*)::int`, `double precision` for prices, JSON stored as text. Why: the two drivers decode bigint, numeric and jsonb differently.
+- Uploaded files are stored in the `files` table and served through `/api/files/$id` after a session check. Why: one backup covers everything and no extra storage service is needed.
+- Sign-in is app-built: a shared household code (scrypt hash, attempt limits in `sign_in_attempts`) plus a `sessions` table; every server function and API route calls `requireMember()`/`getMember()`. Why: the owner wants sign-in without email or passwords.
+- Push is standard Web Push (VAPID keys in the `settings` table, `public/push-sw.js`), never a third-party push service; the worker must not cache the app. Why: owner's choice.
+- Who gets a notification is decided only in `src/lib/notify-rules.ts`. Why: the rule is tested there.
+- Update `DEPLOY.md` when an environment variable or the start command changes.

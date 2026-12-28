@@ -60,7 +60,8 @@ function LoginPage() {
         if (res.ok) await enter();
         else setError(res.error === "blocked" ? "For mange forsøk. Vent litt og prøv igjen." : "Koden stemmer ikke. Sjekk den og prøv igjen.");
       }
-    } catch {
+    } catch (err) {
+      console.error(err);
       setError("Noe gikk galt. Prøv igjen.");
     } finally {
       setBusy(false);

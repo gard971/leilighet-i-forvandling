@@ -1,9 +1,9 @@
 # Rom for rom – roadmap
 
-- [ ] Grunnmur: database (PostgreSQL via DATABASE_URL, innebygd reserve uten), innlogging med husstandskode, invitasjon, fane-navigasjon, ikon og hjemskjerm
-- [ ] Rom og gjøremål med bilder
-- [ ] Handleliste
-- [ ] Drøfting med forslag, kommentarer og filer
-- [ ] Plantegning: opplasting, automatisk lesing, gjennomgang, trykkbare rom
-- [ ] Varsler: pop-up ved første åpning, innstillinger, sending
-- [ ] Egen drift: oppskrift (DEPLOY.md) og test av Node-bygg
+Ferdig: grunnmur og innlogging, rom og gjøremål, handleliste, drøfting, plantegning med trykkbare rom, varsler (pop-up, innstillinger, sending), oppskrift for egen drift (DEPLOY.md).
+
+Åpent, venter på eieren:
+
+- [ ] Automatisk lesing av plantegning er ikke prøvd mot en ekte AI-nøkkel (trenger `AI_API_KEY`).
+- [ ] Levering av varsler til en ekte telefon er ikke prøvd (trenger appen på egen HTTPS-adresse).
+- [ ] Forhåndsvisningen i Lovable lagrer data midlertidig til `DATABASE_URL` er lagt inn som hemmelighet.

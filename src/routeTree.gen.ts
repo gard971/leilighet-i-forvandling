@@ -14,6 +14,8 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as LoggInnRouteImport } from './routes/logg-inn'
 import { Route as AuthenticatedGjoremalRouteImport } from './routes/_authenticated/gjoremal'
 import { Route as AuthenticatedHandlelisteRouteImport } from './routes/_authenticated/handleliste'
+import { Route as AuthenticatedMerRouteImport } from './routes/_authenticated/mer'
+import { Route as AuthenticatedPlantegningRouteImport } from './routes/_authenticated/plantegning'
 import { Route as ApiUploadRouteImport } from './routes/api/upload'
 import { Route as BliMedTokenRouteImport } from './routes/bli-med.$token'
 import { Route as AuthenticatedDroftingIndexRouteImport } from './routes/_authenticated/drofting.index'
@@ -44,6 +46,17 @@ const AuthenticatedHandlelisteRoute =
   AuthenticatedHandlelisteRouteImport.update({
     id: '/handleliste',
     path: '/handleliste',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedMerRoute = AuthenticatedMerRouteImport.update({
+  id: '/mer',
+  path: '/mer',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPlantegningRoute =
+  AuthenticatedPlantegningRouteImport.update({
+    id: '/plantegning',
+    path: '/plantegning',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const ApiUploadRoute = ApiUploadRouteImport.update({
@@ -84,6 +97,8 @@ export interface FileRoutesByFullPath {
   '/logg-inn': typeof LoggInnRoute
   '/gjoremal': typeof AuthenticatedGjoremalRoute
   '/handleliste': typeof AuthenticatedHandlelisteRoute
+  '/mer': typeof AuthenticatedMerRoute
+  '/plantegning': typeof AuthenticatedPlantegningRoute
   '/api/upload': typeof ApiUploadRoute
   '/bli-med/$token': typeof BliMedTokenRoute
   '/drofting/$topicId': typeof AuthenticatedDroftingTopicIdRoute
@@ -96,6 +111,8 @@ export interface FileRoutesByTo {
   '/logg-inn': typeof LoggInnRoute
   '/gjoremal': typeof AuthenticatedGjoremalRoute
   '/handleliste': typeof AuthenticatedHandlelisteRoute
+  '/mer': typeof AuthenticatedMerRoute
+  '/plantegning': typeof AuthenticatedPlantegningRoute
   '/api/upload': typeof ApiUploadRoute
   '/bli-med/$token': typeof BliMedTokenRoute
   '/drofting/$topicId': typeof AuthenticatedDroftingTopicIdRoute
@@ -110,6 +127,8 @@ export interface FileRoutesById {
   '/logg-inn': typeof LoggInnRoute
   '/_authenticated/gjoremal': typeof AuthenticatedGjoremalRoute
   '/_authenticated/handleliste': typeof AuthenticatedHandlelisteRoute
+  '/_authenticated/mer': typeof AuthenticatedMerRoute
+  '/_authenticated/plantegning': typeof AuthenticatedPlantegningRoute
   '/api/upload': typeof ApiUploadRoute
   '/bli-med/$token': typeof BliMedTokenRoute
   '/_authenticated/drofting/$topicId': typeof AuthenticatedDroftingTopicIdRoute
@@ -124,6 +143,8 @@ export interface FileRouteTypes {
     | '/logg-inn'
     | '/gjoremal'
     | '/handleliste'
+    | '/mer'
+    | '/plantegning'
     | '/api/upload'
     | '/bli-med/$token'
     | '/drofting/$topicId'
@@ -136,6 +157,8 @@ export interface FileRouteTypes {
     | '/logg-inn'
     | '/gjoremal'
     | '/handleliste'
+    | '/mer'
+    | '/plantegning'
     | '/api/upload'
     | '/bli-med/$token'
     | '/drofting/$topicId'
@@ -149,6 +172,8 @@ export interface FileRouteTypes {
     | '/logg-inn'
     | '/_authenticated/gjoremal'
     | '/_authenticated/handleliste'
+    | '/_authenticated/mer'
+    | '/_authenticated/plantegning'
     | '/api/upload'
     | '/bli-med/$token'
     | '/_authenticated/drofting/$topicId'
@@ -203,6 +228,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHandlelisteRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/mer': {
+      id: '/_authenticated/mer'
+      path: '/mer'
+      fullPath: '/mer'
+      preLoaderRoute: typeof AuthenticatedMerRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/plantegning': {
+      id: '/_authenticated/plantegning'
+      path: '/plantegning'
+      fullPath: '/plantegning'
+      preLoaderRoute: typeof AuthenticatedPlantegningRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/api/upload': {
       id: '/api/upload'
       path: '/api/upload'
@@ -251,6 +290,8 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedGjoremalRoute: typeof AuthenticatedGjoremalRoute
   AuthenticatedHandlelisteRoute: typeof AuthenticatedHandlelisteRoute
+  AuthenticatedMerRoute: typeof AuthenticatedMerRoute
+  AuthenticatedPlantegningRoute: typeof AuthenticatedPlantegningRoute
   AuthenticatedDroftingTopicIdRoute: typeof AuthenticatedDroftingTopicIdRoute
   AuthenticatedRomRoomIdRoute: typeof AuthenticatedRomRoomIdRoute
   AuthenticatedDroftingIndexRoute: typeof AuthenticatedDroftingIndexRoute
@@ -259,6 +300,8 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedGjoremalRoute: AuthenticatedGjoremalRoute,
   AuthenticatedHandlelisteRoute: AuthenticatedHandlelisteRoute,
+  AuthenticatedMerRoute: AuthenticatedMerRoute,
+  AuthenticatedPlantegningRoute: AuthenticatedPlantegningRoute,
   AuthenticatedDroftingTopicIdRoute: AuthenticatedDroftingTopicIdRoute,
   AuthenticatedRomRoomIdRoute: AuthenticatedRomRoomIdRoute,
   AuthenticatedDroftingIndexRoute: AuthenticatedDroftingIndexRoute,

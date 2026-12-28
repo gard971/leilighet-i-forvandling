@@ -1,4 +1,3 @@
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import type { Attachment } from "./types";
 
 export interface PreparedImage {
@@ -34,6 +33,7 @@ export async function prepareImage(file: Blob, maxSide = 1600): Promise<Prepared
 /** Renders the first page of a PDF to an image (used for floor plans). */
 export async function pdfFirstPageToImage(file: File): Promise<Blob> {
   const pdfjs = await import("pdfjs-dist");
+  const { default: pdfWorkerUrl } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const page = await doc.getPage(1);

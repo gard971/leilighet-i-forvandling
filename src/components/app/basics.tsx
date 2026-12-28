@@ -141,7 +141,9 @@ export function FilePicker({
         ref={input}
         type="file"
         className="sr-only"
-        aria-label={label}
+        aria-hidden
+        tabIndex={-1}
+        data-testid="file-input"
         accept={imagesOnly ? "image/*" : undefined}
         onChange={(e) => void pick(e.target.files?.[0])}
       />
