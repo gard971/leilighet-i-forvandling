@@ -15,7 +15,7 @@ const schema = z.object({
   rooms: z.array(
     z.object({
       name: z.string().min(1).max(60),
-      polygon: z.array(z.tuple([z.number(), z.number()])).min(3).max(40),
+      polygon: z.array(z.tuple([z.number().min(0).max(1000), z.number().min(0).max(1000)])).min(3).max(40),
     }),
   ),
 });
@@ -23,17 +23,18 @@ const schema = z.object({
 const PROMPT = `Du får et bilde av en plantegning for en bolig. Finn hvert rom (stue, kjøkken, soverom, bad, gang, bod, balkong osv.).
 Svar KUN med JSON på formen {"rooms":[{"name":"Stue","polygon":[[x,y],[x,y],...]}]}.
 - name: romnavnet slik det står på tegningen, på norsk. Mangler navn, gi et passende norsk navn. Like navn nummereres (Soverom 1, Soverom 2).
-- polygon: hjørnene til rommets gulvflate i rekkefølge, som prosent av bildets bredde (x) og høyde (y), tall mellom 0 og 100, med origo øverst til venstre. Bruk 4-8 punkter per rom og følg veggene.
+- polygon: hjørnene til rommets gulvflate i rekkefølge på en normalisert skala fra 0 til 1000 for HELE bildet, inkludert hvite marger. x = vannrett posisjon / hele bildets bredde * 1000, y = loddrett posisjon / hele bildets høyde * 1000. Hvert punkt er [x,y], ALDRI [y,x]. Øverst til venstre er [0,0], nederst til høyre er [1000,1000], midten er [500,500]. Ikke bruk piksler eller prosent (0–100), og ikke regn fra et utsnitt av bildet. Bruk 4-8 punkter per rom og følg veggene; bruk flere hjørner for rom som ikke er firkantede.
 Ikke ta med annet enn rom.`;
 
-const clamp = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 10) / 10;
+// The editor uses percentages; the model is explicitly asked for a 0–1000 scale.
+const toPercent = (n: number) => Math.round(n) / 10;
 
 /** Reads a floor plan image with the household's own AI provider key (OpenAI-compatible API). */
 export async function scanFloorplan(homeId: string, fileId: string): Promise<ScanResult> {
   const key = process.env["AI_API_KEY"];
   if (!key) return { ok: false, reason: "no_key" };
   const base = (process.env["AI_BASE_URL"] ?? "https://generativelanguage.googleapis.com/v1beta/openai").replace(/\/$/, "");
-  const model = process.env["AI_MODEL"] ?? "gemini-2.5-flash";
+  const model = process.env["AI_MODEL"] ?? "gemini-3.5-flash-lite";
   const rows = await q<{ mime: string; data: Uint8Array }>(
     `select mime, data from files where id = $1 and home_id = $2`,
     [fileId, homeId],
@@ -65,6 +66,8 @@ export async function scanFloorplan(homeId: string, fileId: string): Promise<Sca
     }
     const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
     const content = json.choices?.[0]?.message?.content ?? "";
+    // Opt-in only: the response may contain private room names and coordinates.
+    if (process.env["AI_SCAN_DEBUG"] === "1") console.info("Floor plan scan raw response:", content);
     const start = content.indexOf("{");
     const end = content.lastIndexOf("}");
     const parsed = schema.parse(JSON.parse(content.slice(start, end + 1)));
@@ -72,7 +75,7 @@ export async function scanFloorplan(homeId: string, fileId: string): Promise<Sca
       ok: true,
       rooms: parsed.rooms.map((r) => ({
         name: r.name,
-        polygon: r.polygon.map(([x, y]): Point => [clamp(x), clamp(y)]),
+        polygon: r.polygon.map(([x, y]): Point => [toPercent(x), toPercent(y)]),
       })),
     };
   } catch (err) {
