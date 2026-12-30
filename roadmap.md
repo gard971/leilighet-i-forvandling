@@ -6,7 +6,11 @@ Ferdig: enkel 3D-visning, redigerbare døråpninger, rotasjon, zoom og romvalg; 
 
 Ferdig: nærliggende vegger og gulv møtes på midten i 3D uten å endre lagrede rompunkter; kontrollert med tester og i nettleser med et bevisst mellomrom.
 
+Ferdig: flere boliger med egen kode, én AI-lesing per bolig (masterkode `MASTER_CODE` for flere), og hjørner som retter seg mot nabohjørnene i redigering.
+
 Åpent, venter på eieren:
+
+- [ ] `MASTER_CODE` (minst 12 tegn) må legges inn i `.env` på serveren for at flere AI-lesinger skal kunne låses opp.
 
 - [ ] Ny AI-lesing av døråpninger må prøves mot eierens ekte plantegning på egen server.
 - [ ] 3D-ytelse og tofingerstyring må prøves på en ekte telefon.

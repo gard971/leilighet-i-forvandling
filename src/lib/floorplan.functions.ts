@@ -1,9 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { returnScan, takeScan, unlockAi } from "./ai-quota.server";
 import { requireMember } from "./auth.server";
 import { COLORS } from "./constants";
 import { newId, q } from "./db.server";
-import { scanFloorplan } from "./floorplan.server";
+import { scanFloorplan, type ScanResult } from "./floorplan.server";
 import type { DoorOpening, Floorplan } from "./types";
 
 const id = z.string().min(1).max(64);
@@ -24,9 +25,20 @@ export const getFloorplan = createServerFn({ method: "GET" }).handler(async (): 
 
 export const scanFloorplanFn = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ fileId: id }).parse(d))
+  .handler(async ({ data }): Promise<ScanResult> => {
+    const me = await requireMember();
+    if (!(await takeScan(me.homeId))) return { ok: false, reason: "limit" };
+    const result = await scanFloorplan(me.homeId, data.fileId);
+    // A reading that gave nothing does not use up the home's quota.
+    if (!result.ok) await returnScan(me.homeId);
+    return result;
+  });
+
+export const unlockAiFn = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ code: z.string().max(200) }).parse(d))
   .handler(async ({ data }) => {
     const me = await requireMember();
-    return scanFloorplan(me.homeId, data.fileId);
+    return unlockAi(me.homeId, data.code);
   });
 
 export const saveFloorplan = createServerFn({ method: "POST" })

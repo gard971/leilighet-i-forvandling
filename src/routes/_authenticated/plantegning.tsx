@@ -8,8 +8,9 @@ import { PageHeader } from "@/components/app/basics";
 import { FloorplanEditor, FloorplanView, RoomLinks, type EditRoom } from "@/components/app/floorplan";
 import { RouteError, RouteNotFound } from "@/components/app/route-states";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { COLORS } from "@/lib/constants";
-import { scanFloorplanFn } from "@/lib/floorplan.functions";
+import { scanFloorplanFn, unlockAiFn } from "@/lib/floorplan.functions";
 import { pageHead } from "@/lib/head";
 import { floorplanQuery, roomsQuery, tasksQuery } from "@/lib/queries";
 import type { Floorplan, Room } from "@/lib/types";
@@ -50,6 +51,45 @@ function FloorplanPage() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const unlock = useServerFn(unlockAiFn);
+  const [locked, setLocked] = useState(false);
+  const [master, setMaster] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+
+  async function submitMaster(e: React.FormEvent) {
+    e.preventDefault();
+    setUnlocking(true);
+    try {
+      const res = await unlock({ data: { code: master } });
+      if (res.ok) {
+        setLocked(false);
+        setMaster("");
+        toast.success("AI-lesing er låst opp for boligen. Prøv igjen.");
+      } else {
+        toast.error(
+          res.error === "blocked"
+            ? "For mange forsøk. Vent litt og prøv igjen."
+            : res.error === "not_set"
+              ? "Masterkode er ikke satt opp på serveren."
+              : "Masterkoden stemmer ikke.",
+        );
+      }
+    } catch {
+      toast.error("Noe gikk galt. Prøv igjen.");
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
+  const masterCard = locked ? (
+    <form onSubmit={submitMaster} className="grid gap-2 rounded-2xl border border-border bg-card p-4 shadow-card">
+      <h2 className="text-sm font-semibold text-foreground">AI-lesingen er brukt opp</h2>
+      <p className="text-xs text-muted-foreground">Hver bolig får én AI-lesing. Skriv inn masterkoden for å låse opp flere, eller tegn inn rom og dører selv.</p>
+      <label htmlFor="master-code" className="sr-only">Masterkode</label>
+      <Input id="master-code" type="password" value={master} onChange={(e) => setMaster(e.target.value)} placeholder="Masterkode" className="h-11 text-base" autoComplete="off" />
+      <Button type="submit" disabled={unlocking || !master.trim()}>Lås opp</Button>
+    </form>
+  ) : null;
 
   const openTasks: Record<string, number> = {};
   for (const t of tasks) if (!t.done && t.roomId) openTasks[t.roomId] = (openTasks[t.roomId] ?? 0) + 1;
@@ -68,6 +108,7 @@ function FloorplanPage() {
       // Rooms that already exist keep their tasks: a found room with the same name is the same room.
       const existing = fromExisting(rooms).map((r) => ({ ...r, polygon: null as EditRoom["polygon"] }));
       const list: EditRoom[] = [];
+      if (!result.ok && result.reason === "limit") setLocked(true);
       if (result.ok) {
         result.rooms.forEach((found, i) => {
           const match = existing.find((r) => r.name.toLowerCase() === found.name.toLowerCase() && !list.includes(r));
@@ -82,6 +123,8 @@ function FloorplanPage() {
         rooms: list,
         notice: result.ok
           ? `Fant ${result.rooms.length} rom. Rett navn og juster feltene før du lagrer.`
+          : result.reason === "limit"
+            ? "Boligen har brukt sin ene AI-lesing. Tegn inn rommene selv med «Legg til rom», eller lås opp flere med masterkoden på Plantegning-siden."
           : result.reason === "no_key"
             ? "Automatisk lesing er ikke satt opp ennå. Tegn inn rommene selv med «Legg til rom»."
             : "Klarte ikke å lese tegningen automatisk. Tegn inn rommene selv med «Legg til rom».",
@@ -99,6 +142,10 @@ function FloorplanPage() {
     setBusy("Finner døråpningene …");
     try {
       const result = await scan({ data: { fileId: plan.fileId } });
+      if (!result.ok && result.reason === "limit") {
+        setLocked(true);
+        return;
+      }
       if (!result.ok) {
         toast.error(result.reason === "no_key" ? "Automatisk lesing er ikke satt opp. Legg til dører i «Rediger rom»." : "Kunne ikke finne dørene. Legg dem til i «Rediger rom».");
         return;
@@ -156,6 +203,7 @@ function FloorplanPage() {
             <Upload className="size-5" /> Velg plantegning
           </Button>
         </div>
+        {masterCard ? <div className="mt-4 px-4">{masterCard}</div> : null}
         {rooms.length > 0 ? (
           <div className="mt-6 grid gap-2 px-4">
             <h2 className="px-1 text-sm font-semibold text-muted-foreground">Rom</h2>
@@ -186,6 +234,7 @@ function FloorplanPage() {
           </Button>
         </div>
         <Button variant="outline" onClick={() => void findDoors()}>Finn døråpninger med AI</Button>
+        {masterCard}
         {notDrawn.length > 0 ? (
           <div className="grid gap-2">
             <h2 className="px-1 text-sm font-semibold text-muted-foreground">Rom som ikke er tegnet inn</h2>

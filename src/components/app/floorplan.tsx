@@ -4,9 +4,11 @@ import { Plus, Trash2 } from "lucide-react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useAction } from "@/hooks/use-action";
 import { COLORS } from "@/lib/constants";
 import { saveFloorplan } from "@/lib/floorplan.functions";
+import { SNAP_DISTANCE, snapCorner } from "@/lib/snap";
 import type { DoorOpening, Floorplan, Point, Room } from "@/lib/types";
 import { fileUrl } from "@/lib/upload";
 
@@ -129,7 +131,9 @@ export function FloorplanEditor({
   const doorDrag = useRef<{ index: number; end: "start" | "end" } | null>(null);
   const [selected, setSelected] = useState<string | null>(initial.find((r) => r.polygon)?.key ?? null);
   const box = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ key: string; index: number | null; last: Point } | null>(null);
+  // raw is where the finger is, before the corner is straightened against its neighbours.
+  const drag = useRef<{ key: string; index: number | null; last: Point; raw: Point | null } | null>(null);
+  const [snap, setSnap] = useState(true);
   const save = useAction(saveFloorplan, [["rooms"], ["floorplan"]]);
 
   const toPct = (e: React.PointerEvent): Point => {
@@ -145,7 +149,8 @@ export function FloorplanEditor({
     e.stopPropagation();
     e.preventDefault();
     setSelected(key);
-    drag.current = { key, index, last: toPct(e) };
+    const corner = index === null ? undefined : rooms.find((r) => r.key === key)?.polygon?.[index];
+    drag.current = { key, index, last: toPct(e), raw: corner ? [corner[0], corner[1]] : null };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
   }
 
@@ -162,6 +167,23 @@ export function FloorplanEditor({
     const dx = now[0] - d.last[0];
     const dy = now[1] - d.last[1];
     d.last = now;
+    if (d.index !== null && d.raw) {
+      d.raw = [d.raw[0] + dx, d.raw[1] + dy];
+      const target: Point = [clamp(d.raw[0]), clamp(d.raw[1])];
+      const index = d.index;
+      setRooms((list) =>
+        list.map((r) => {
+          if (r.key !== d.key || !r.polygon) return r;
+          const poly = r.polygon;
+          const neighbours = [poly[(index - 1 + poly.length) % poly.length], poly[(index + 1) % poly.length]].filter(
+            (p): p is Point => p !== undefined,
+          );
+          const point = snap ? snapCorner(target, neighbours, SNAP_DISTANCE) : target;
+          return { ...r, polygon: poly.map((p, i): Point => (i === index ? point : p)) };
+        }),
+      );
+      return;
+    }
     setRooms((list) =>
       list.map((r) => {
         if (r.key !== d.key || !r.polygon) return r;
@@ -272,6 +294,13 @@ export function FloorplanEditor({
         ))}
       </div>
       <p className="text-xs text-muted-foreground">Trykk på et felt for å velge det. Dra i feltet for å flytte det, eller i hjørnene for å endre formen.</p>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3">
+        <label htmlFor="snap-corners" className="min-w-0 text-sm">
+          <span className="font-semibold text-foreground">Rett opp hjørner</span>
+          <span className="block text-xs text-muted-foreground">Hjørnet fester seg på linje med de to nabohjørnene når du er nær.</span>
+        </label>
+        <Switch id="snap-corners" checked={snap} onCheckedChange={setSnap} />
+      </div>
 
       <section className="grid gap-2 rounded-2xl border border-border bg-card p-3">
         <h2 className="text-sm font-semibold">Døråpninger ({doors.length})</h2>

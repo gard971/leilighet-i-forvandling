@@ -71,6 +71,10 @@ create table if not exists notification_prefs (
 create table if not exists push_subscriptions (
   endpoint text primary key, member_id text not null references members(id) on delete cascade,
   p256dh text not null, auth text not null, created_at timestamptz not null default now());
+alter table homes add column if not exists code_lookup text;
+alter table homes add column if not exists ai_scans int not null default 0;
+alter table homes add column if not exists ai_unlocked boolean not null default false;
+create index if not exists homes_code_lookup on homes (code_lookup);
 `;
 
 function plain(row: Row): Row {

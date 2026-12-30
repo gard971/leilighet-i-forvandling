@@ -9,7 +9,7 @@ export interface ScannedRoom {
 
 export type ScanResult =
   | { ok: true; rooms: ScannedRoom[]; doors: DoorOpening[] }
-  | { ok: false; reason: "no_key" | "failed" };
+  | { ok: false; reason: "no_key" | "failed" | "limit" };
 
 const scanPoint = z.tuple([z.number().min(0).max(1000), z.number().min(0).max(1000)]);
 const schema = z.object({

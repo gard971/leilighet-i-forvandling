@@ -49,8 +49,11 @@ function verifyCode(code: string, stored: string): boolean {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+// Finds the home a code belongs to without hashing against every home.
+const codeLookup = (code: string) => sha(normalizeCode(code));
+
 // Attempt limits: one atomic statement, so parallel guesses cannot share a count.
-async function takeAttempt(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+export async function takeAttempt(key: string, limit: number, windowSeconds: number): Promise<boolean> {
   const rows = await q<{ ok: boolean }>(
     `insert into sign_in_attempts as a (key, attempts) values ($1, 1)
      on conflict (key) do update set
@@ -63,7 +66,8 @@ async function takeAttempt(key: string, limit: number, windowSeconds: number): P
 }
 
 async function takeSharedAttempts(name: string): Promise<{ addressKey: string; sharedKey: string } | null> {
-  const address = getRequestHeader("cf-connecting-ip") ?? "none";
+  const address =
+    getRequestHeader("cf-connecting-ip") ?? getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ?? "none";
   const addressKey = `shared:${name}:${address}`;
   const sharedKey = `shared:${name}`;
   if (!(await takeAttempt(addressKey, 30, 15 * 60))) return null;
@@ -114,14 +118,15 @@ export async function homeExists(): Promise<boolean> {
   return (rows[0]?.n ?? 0) > 0;
 }
 
-export async function createHome(homeName: string, memberName: string): Promise<{ code: string } | null> {
-  if (await homeExists()) return null;
+// Every home is separate: its own code, members, sessions and data.
+export async function createHome(homeName: string, memberName: string): Promise<{ code: string }> {
   const code = generateCode();
   const homeId = newId();
-  await q(`insert into homes (id, name, code_hash) values ($1, $2, $3)`, [
+  await q(`insert into homes (id, name, code_hash, code_lookup) values ($1, $2, $3, $4)`, [
     homeId,
     homeName,
     hashCode(code),
+    codeLookup(code),
   ]);
   const memberId = await findOrCreateMember(homeId, memberName);
   await startSession(memberId, 1);
@@ -134,11 +139,17 @@ export async function joinWithCode(code: string, memberName: string): Promise<Jo
   const keys = await takeSharedAttempts("home-code");
   if (!keys) return { ok: false, error: "blocked" };
   if (normalizeCode(code).length < MIN_CODE_LENGTH) return { ok: false, error: "wrong" };
-  const homes = await q<{ id: string; code_hash: string; session_version: number }>(
-    `select id, code_hash, session_version from homes limit 1`,
-  );
-  const home = homes[0];
-  if (!home || !verifyCode(code, home.code_hash)) return { ok: false, error: "wrong" };
+  type HomeRow = { id: string; code_hash: string; session_version: number };
+  const lookup = codeLookup(code);
+  const found = await q<HomeRow>(`select id, code_hash, session_version from homes where code_lookup = $1`, [lookup]);
+  let home = found.find((h) => verifyCode(code, h.code_hash));
+  if (!home) {
+    // Homes created before codes could be looked up are checked one by one, once.
+    const older = await q<HomeRow>(`select id, code_hash, session_version from homes where code_lookup is null`);
+    home = older.find((h) => verifyCode(code, h.code_hash));
+    if (home) await q(`update homes set code_lookup = $1 where id = $2`, [lookup, home.id]);
+  }
+  if (!home) return { ok: false, error: "wrong" };
   await returnSharedAttempts(keys);
   const memberId = await findOrCreateMember(home.id, memberName);
   await startSession(memberId, home.session_version);
@@ -195,8 +206,8 @@ export async function requireMember(): Promise<Member> {
 export async function regenerateCode(member: Member): Promise<string> {
   const code = generateCode();
   const rows = await q<{ session_version: number }>(
-    `update homes set code_hash = $1, session_version = session_version + 1 where id = $2 returning session_version`,
-    [hashCode(code), member.homeId],
+    `update homes set code_hash = $1, code_lookup = $3, session_version = session_version + 1 where id = $2 returning session_version`,
+    [hashCode(code), member.homeId, codeLookup(code)],
   );
   const version = rows[0]?.session_version ?? 1;
   await q(`delete from invites where home_id = $1`, [member.homeId]);

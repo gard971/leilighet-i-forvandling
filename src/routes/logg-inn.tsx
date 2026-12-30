@@ -37,6 +37,8 @@ function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newCode, setNewCode] = useState<string | null>(null);
+  const [mode, setMode] = useState<"join" | "create">(session.homeExists ? "join" : "create");
+  const creating = mode === "create";
 
   async function enter() {
     await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
@@ -48,13 +50,9 @@ function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      if (!session.homeExists) {
+      if (creating) {
         const res = await createHome({ data: { homeName: homeName.trim(), name: name.trim() } });
-        if (res.ok) setNewCode(res.code);
-        else {
-          await queryClient.invalidateQueries({ queryKey: sessionQuery.queryKey });
-          setError("Boligen er allerede opprettet. Skriv inn husstandens kode.");
-        }
+        setNewCode(res.code);
       } else {
         const res = await joinHome({ data: { code, name: name.trim() } });
         if (res.ok) await enter();
@@ -93,11 +91,10 @@ function LoginPage() {
     );
   }
 
-  const creating = !session.homeExists;
   return (
     <AuthShell
       title="Rom for rom"
-      text={creating ? "Opprett boligen dere skal pusse opp. Du får en kode de andre i husstanden bruker for å bli med." : "Skriv inn husstandens kode og navnet ditt. Du trenger bare gjøre dette én gang på denne telefonen."}
+      text={creating ? "Opprett boligen dere skal pusse opp. Du får en egen kode som bare de du deler den med kan bruke for å bli med." : "Skriv inn boligens kode og navnet ditt. Du trenger bare gjøre dette én gang på denne telefonen."}
     >
       <form onSubmit={submit} className="grid gap-4">
         {creating ? (
@@ -119,6 +116,16 @@ function LoginPage() {
         ) : null}
         <Button type="submit" size="lg" disabled={busy || !name.trim() || (creating ? !homeName.trim() : !code.trim())}>
           {creating ? "Opprett boligen" : "Bli med"}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setError(null);
+            setMode(creating ? "join" : "create");
+          }}
+        >
+          {creating ? "Har du en kode? Bli med i en bolig" : "Opprett en ny bolig"}
         </Button>
       </form>
     </AuthShell>

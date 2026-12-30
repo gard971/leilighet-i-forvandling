@@ -30,6 +30,7 @@ Tabellene opprettes automatisk ved første oppstart. Oppdatering: `git pull`, by
 | `AI_BASE_URL` | Nei | OpenAI-kompatibel adresse. Standard er Google Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`. |
 | `AI_MODEL` | Nei | Modell med bildestøtte. Standard `gemini-3.5-flash-lite`. |
 | `AI_SCAN_DEBUG` | Nei | Sett til `1` midlertidig for å logge råsvaret fra plantegningslesing på serveren. Kan inneholde romnavn og koordinater; slå av etter feilsøking. |
+| `MASTER_CODE` | Nei | Masterkode (minst 12 tegn) som låser opp flere AI-lesinger for en bolig. Hver bolig får én AI-lesing uten koden. Uten denne kan ingen låse opp flere. |
 | `VAPID_SUBJECT` | Anbefalt | Kontaktadresse for varsler, f.eks. `mailto:deg@eksempel.no`. |
 
 Nøklene for varsler lages automatisk første gang og lagres i databasen.

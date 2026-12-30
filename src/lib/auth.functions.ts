@@ -25,7 +25,7 @@ export const createHomeFn = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ homeName: z.string().trim().min(1).max(60), name }).parse(d))
   .handler(async ({ data }) => {
     const result = await createHome(data.homeName, data.name);
-    return result ? { ok: true as const, code: result.code } : { ok: false as const };
+    return { code: result.code };
   });
 
 export const joinHomeFn = createServerFn({ method: "POST" })
