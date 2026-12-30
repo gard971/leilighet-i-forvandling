@@ -2,11 +2,12 @@ import { lazy, Suspense, useRef, useState } from "react";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Pencil, Upload } from "lucide-react";
+import { Loader2, Pencil, Ruler, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/basics";
 import { FloorplanEditor, FloorplanView, RoomLinks, type EditRoom } from "@/components/app/floorplan";
 import { RouteError, RouteNotFound } from "@/components/app/route-states";
+import { ScaleEditor } from "@/components/app/scale-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { COLORS } from "@/lib/constants";
@@ -51,6 +52,7 @@ function FloorplanPage() {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [measuring, setMeasuring] = useState(false);
   const unlock = useServerFn(unlockAiFn);
   const [locked, setLocked] = useState(false);
   const [master, setMaster] = useState("");
@@ -177,6 +179,15 @@ function FloorplanPage() {
     );
   }
 
+  if (measuring && plan) {
+    return (
+      <div className="pb-6">
+        <PageHeader title="Sett målestokk" />
+        <ScaleEditor plan={plan} rooms={rooms} onClose={() => setMeasuring(false)} />
+      </div>
+    );
+  }
+
   if (busy) {
     return (
       <>
@@ -233,6 +244,9 @@ function FloorplanPage() {
             <Upload className="size-4" /> Bytt plantegning
           </Button>
         </div>
+        <Button variant="outline" className="gap-2" onClick={() => setMeasuring(true)}>
+          <Ruler className="size-4" /> {plan.design?.scale ? `Endre målestokk (målt vegg: ${String(plan.design.scale.meters).replace(".", ",")} m)` : "Sett målestokk"}
+        </Button>
         <Button variant="outline" onClick={() => void findDoors()}>Finn døråpninger med AI</Button>
         {masterCard}
         {notDrawn.length > 0 ? (

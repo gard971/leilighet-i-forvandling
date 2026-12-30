@@ -87,6 +87,9 @@ create table if not exists ai_code_uses (
   code_id text not null references ai_codes(id) on delete cascade,
   home_id text not null references homes(id) on delete cascade,
   primary key (code_id, home_id));
+create table if not exists floorplan_design (
+  home_id text primary key references homes(id) on delete cascade,
+  data text not null default '{}');
 `;
 
 function plain(row: Row): Row {

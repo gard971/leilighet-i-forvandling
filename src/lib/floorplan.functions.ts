@@ -4,6 +4,7 @@ import { returnScan, takeScan, unlockAi } from "./ai-quota.server";
 import { requireMember } from "./auth.server";
 import { COLORS } from "./constants";
 import { newId, q } from "./db.server";
+import { furnitureSchema, loadDesign, paintSchema, scaleSchema, storeDesign } from "./design.server";
 import { scanFloorplan, type ScanResult } from "./floorplan.server";
 import type { DoorOpening, Floorplan } from "./types";
 
@@ -20,7 +21,7 @@ export const getFloorplan = createServerFn({ method: "GET" }).handler(async (): 
   if (!r) return null;
   const openings = await q<{ doors: string }>(`select doors from floorplan_openings where home_id = $1`, [me.homeId]);
   const doors = JSON.parse(openings[0]?.doors ?? "[]") as DoorOpening[];
-  return { fileId: r.file_id, width: r.width, height: r.height, doors };
+  return { fileId: r.file_id, width: r.width, height: r.height, doors, design: await loadDesign(me.homeId) };
 });
 
 export const scanFloorplanFn = createServerFn({ method: "POST" })
@@ -57,6 +58,12 @@ export const saveFloorplan = createServerFn({ method: "POST" })
     const me = await requireMember();
     const file = await q(`select 1 from files where id = $1 and home_id = $2`, [data.fileId, me.homeId]);
     if (file.length === 0) throw new Error("Plantegningen finnes ikke");
+    const before = await q<{ file_id: string }>(`select file_id from floorplans where home_id = $1`, [me.homeId]);
+    if (before[0] && before[0].file_id !== data.fileId) {
+      // A new drawing has other proportions: the measured wall and furniture positions no longer fit.
+      const design = await loadDesign(me.homeId);
+      await storeDesign(me.homeId, { ...design, scale: null, furniture: [] });
+    }
     await q(`delete from floorplans where home_id = $1`, [me.homeId]);
     await q(`insert into floorplans (id, home_id, file_id, width, height) values ($1, $2, $3, $4, $5)`, [
       newId(),
@@ -90,5 +97,37 @@ export const saveFloorplan = createServerFn({ method: "POST" })
         n += 1;
       }
     }
+    return { ok: true };
+  });
+
+export const saveScale = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ scale: scaleSchema, ceiling: z.number().min(1.8).max(6) }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    const design = await loadDesign(me.homeId);
+    await storeDesign(me.homeId, { ...design, scale: data.scale, ceiling: data.ceiling });
+    return { ok: true };
+  });
+
+export const saveWallPaint = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ roomId: id, paint: paintSchema.nullable() }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    const room = await q(`select 1 from rooms where id = $1 and home_id = $2`, [data.roomId, me.homeId]);
+    if (room.length === 0) throw new Error("Rommet finnes ikke");
+    const design = await loadDesign(me.homeId);
+    const walls = { ...design.walls };
+    if (data.paint) walls[data.roomId] = data.paint;
+    else delete walls[data.roomId];
+    await storeDesign(me.homeId, { ...design, walls });
+    return { ok: true };
+  });
+
+export const saveFurniture = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ items: furnitureSchema }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    const design = await loadDesign(me.homeId);
+    await storeDesign(me.homeId, { ...design, furniture: data.items });
     return { ok: true };
   });

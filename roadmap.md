@@ -10,7 +10,11 @@ Ferdig: flere boliger med egen kode, én AI-lesing per bolig (masterkode `MASTER
 
 Ferdig: navneliste ved innlogging (vises først når koden eller invitasjonen er godkjent) og endring, sammenslåing og fjerning av medlemmer under «Mer».
 
+Ferdig: målestokk fra én målt vegg og takhøyde, «stå i rommet», veggfarger per rom (utvalg Jotun-farger + egen farge), enkle møbler og kjøkkeninnredning som kan dras og festes til vegg; kontrollert med tester og i nettleser.
+
 Åpent, venter på eieren:
+
+- [ ] Målestokk, romvisning og møbeldraing med finger må prøves på en ekte telefon og mot den ekte plantegningen.
 
 - [ ] `ADMIN_PASSWORD` (minst 12 tegn) må legges inn i `.env` på serveren for å åpne `/admin` (AI-koder, statistikk, boliger).
 

@@ -80,11 +80,40 @@ export interface DoorOpening {
   end: Point;
 }
 
+/** One measured wall: two points on the plan (percent) and the real distance between them. */
+export interface ScaleLine {
+  a: Point;
+  b: Point;
+  meters: number;
+}
+
+export interface WallPaint {
+  hex: string;
+  label: string;
+}
+
+/** Position is in plan percent, so furniture follows the rooms; rot is radians in the model. */
+export interface FurnitureItem {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  rot: number;
+}
+
+export interface Design {
+  scale: ScaleLine | null;
+  ceiling: number;
+  walls: Record<string, WallPaint>;
+  furniture: FurnitureItem[];
+}
+
 export interface Floorplan {
   fileId: string;
   width: number;
   height: number;
   doors?: DoorOpening[];
+  design?: Design;
 }
 
 /** Admin overview: counts only. No member names, content or per-person activity. */

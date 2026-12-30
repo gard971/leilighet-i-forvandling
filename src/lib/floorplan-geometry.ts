@@ -1,15 +1,31 @@
-import type { DoorOpening, Floorplan, Point, Room } from "./types";
+import type { DoorOpening, Floorplan, Point, Room, ScaleLine } from "./types";
 
-/** Illustrative scale only: the longest occupied dimension is 12 units, not measured metres. */
-export function modelTransform(plan: Floorplan, rooms: Room[]) {
+/**
+ * Plan percent to model units. With a measured wall the units are metres;
+ * without one the longest occupied dimension is 12 illustrative units.
+ */
+export function modelFrame(plan: Floorplan, rooms: Room[], scale?: ScaleLine | null) {
   const pts = rooms.flatMap((r) => r.polygon ?? []);
   const ratio = plan.width / plan.height;
   const xs = pts.map(([x]) => x * ratio);
   const ys = pts.map(([, y]) => y);
   const minX = Math.min(...xs), maxX = Math.max(...xs);
   const minY = Math.min(...ys), maxY = Math.max(...ys);
-  const scale = 12 / Math.max(maxX - minX, maxY - minY, 1);
-  return ([x, y]: Point): Point => [(x * ratio - (minX + maxX) / 2) * scale, (y - (minY + maxY) / 2) * scale];
+  const span = Math.max(maxX - minX, maxY - minY, 1);
+  const measured = scale ? Math.hypot((scale.b[0] - scale.a[0]) * ratio, scale.b[1] - scale.a[1]) : 0;
+  const calibrated = !!scale && measured > 0.5 && scale.meters > 0;
+  const k = calibrated && scale ? scale.meters / measured : 12 / span;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  return {
+    calibrated,
+    size: span * k,
+    toModel: ([x, y]: Point): Point => [(x * ratio - cx) * k, (y - cy) * k],
+    toPlan: ([x, z]: Point): Point => [(x / k + cx) / ratio, z / k + cy],
+  };
+}
+
+export function modelTransform(plan: Floorplan, rooms: Room[]) {
+  return modelFrame(plan, rooms).toModel;
 }
 
 export interface WallPiece { start: Point; end: Point; bottom: number; height: number }
@@ -158,4 +174,82 @@ export function wallPieces(a: Point, b: Point, doors: DoorOpening[], transform: 
   }
   if (cursor < 1) pieces.push({ start: at(cursor), end: b, bottom: 0, height });
   return pieces;
+}
+
+export function polygonArea(poly: Point[]): number {
+  return Math.abs(poly.reduce((sum, a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    return sum + (b ? a[0] * b[1] - b[0] * a[1] : 0);
+  }, 0)) / 2;
+}
+
+export function pointInPolygon(p: Point, poly: Point[]): boolean {
+  let inside = false;
+  poly.forEach((a, i) => {
+    const b = poly[(i + poly.length - 1) % poly.length];
+    if (!b) return;
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  });
+  return inside;
+}
+
+/** A point inside the room to stand on, also for L-shaped rooms whose middle lies outside. */
+export function standPoint(poly: Point[]): Point {
+  const mid = (pts: Point[]): Point => [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+  const centre = mid(poly);
+  if (pointInPolygon(centre, poly)) return centre;
+  for (let i = 0; i < poly.length; i++) {
+    const tri = [poly[(i + poly.length - 1) % poly.length], poly[i], poly[(i + 1) % poly.length]].filter((p): p is Point => !!p);
+    const c = mid(tri);
+    if (pointInPolygon(c, poly)) return c;
+  }
+  return centre;
+}
+
+export interface WallFace { a: Point; b: Point; normal: Point; length: number }
+
+/** The inside faces of a room's walls; the normal points into the room for either winding. */
+export function wallFaces(poly: Point[]): WallFace[] {
+  const signed = poly.reduce((sum, a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    return sum + (b ? a[0] * b[1] - b[0] * a[1] : 0);
+  }, 0);
+  const sign = signed >= 0 ? 1 : -1;
+  return poly.flatMap((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    if (!b) return [];
+    const delta = sub(b, a), length = Math.hypot(...delta);
+    if (length < 0.01) return [];
+    return [{ a, b, length, normal: [(-delta[1] / length) * sign, (delta[0] / length) * sign] as Point }];
+  });
+}
+
+/** Half the wall thickness plus the paint layer: where the back of furniture rests. */
+export const WALL_FACE = 0.09;
+export const WALL_SNAP_REACH = 0.35;
+
+/**
+ * Furniture dragged close to a wall turns its back to it and rests against it,
+ * in 5 cm steps along the wall. Returns null when no wall is near enough.
+ */
+export function snapToWall(p: Point, depth: number, rooms: Point[][]): { pos: Point; rot: number } | null {
+  let best: { pos: Point; rot: number; distance: number } | null = null;
+  for (const poly of rooms) {
+    if (!pointInPolygon(p, poly)) continue;
+    for (const face of wallFaces(poly)) {
+      const along: Point = [(face.b[0] - face.a[0]) / face.length, (face.b[1] - face.a[1]) / face.length];
+      const s = dot(sub(p, face.a), along);
+      const distance = dot(sub(p, face.a), face.normal);
+      if (s <= 0 || s >= face.length || distance < 0 || distance > depth / 2 + WALL_FACE + WALL_SNAP_REACH) continue;
+      if (best && best.distance <= distance) continue;
+      const step = Math.round(s / 0.05) * 0.05;
+      const out = depth / 2 + WALL_FACE;
+      best = {
+        distance,
+        pos: [face.a[0] + along[0] * step + face.normal[0] * out, face.a[1] + along[1] * step + face.normal[1] * out],
+        rot: Math.atan2(face.normal[0], face.normal[1]),
+      };
+    }
+  }
+  return best ? { pos: best.pos, rot: best.rot } : null;
 }
