@@ -45,4 +45,4 @@ use the editor.
 
 - The 3D viewer uses three.js and React Three Fiber with the `3d-game` skill; read it before rendering or performance changes. Why: avoid rendering traps and keep the phone viewer lightweight.
 - Load the 3D viewer lazily behind ClientOnly; its geometry rules live in `src/lib/floorplan-geometry.ts`. Why: keep SSR and the 2D app independent of WebGL.
-- Målestokk, takhøyde, veggfarger og møbler lagres som én JSON-tekst per bolig i `floorplan_design` via `src/lib/design.server.ts`; møbelposisjoner er i plantegningens prosent, størrelser i meter fra `src/lib/furniture.ts`. Why: møblene følger rommene når målestokken endres, og katalogen kan utvides uten skjemaendring.
+- Scale, ceiling height, wall paint and furniture are stored as one JSON text per home in `floorplan_design` through `src/lib/design.server.ts`; furniture positions are plan percent, sizes are metres from `src/lib/furniture.ts`. Why: furniture follows the rooms when the scale changes, and the catalogue grows without a schema change.
