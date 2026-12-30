@@ -3,7 +3,7 @@
   "short_name": "Rom for rom",
   "description": "Planlegg oppussingen av leiligheten rom for rom.",
   "lang": "nb",
-  "start_url": "/",
+  "start_url": "/gjoremal",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f7f3ea",

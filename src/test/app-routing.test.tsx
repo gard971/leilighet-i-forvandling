@@ -14,4 +14,14 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("keeps the public landing page at / without a redirect or sign-in guard", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const matches = router.matchRoutes("/");
+
+    expect(matches.at(-1)?.routeId).toBe("/");
+    for (const match of matches) {
+      expect(router.routesById[match.routeId]?.options.beforeLoad).toBeUndefined();
+    }
+  });
 });
