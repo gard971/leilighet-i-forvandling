@@ -4,7 +4,7 @@ import { requireMember } from "./auth.server";
 import { COLORS } from "./constants";
 import { newId, q } from "./db.server";
 import { scanFloorplan } from "./floorplan.server";
-import type { Floorplan } from "./types";
+import type { DoorOpening, Floorplan } from "./types";
 
 const id = z.string().min(1).max(64);
 const polygon = z.array(z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)])).min(3).max(40);
@@ -16,7 +16,10 @@ export const getFloorplan = createServerFn({ method: "GET" }).handler(async (): 
     [me.homeId],
   );
   const r = rows[0];
-  return r ? { fileId: r.file_id, width: r.width, height: r.height } : null;
+  if (!r) return null;
+  const openings = await q<{ doors: string }>(`select doors from floorplan_openings where home_id = $1`, [me.homeId]);
+  const doors = JSON.parse(openings[0]?.doors ?? "[]") as DoorOpening[];
+  return { fileId: r.file_id, width: r.width, height: r.height, doors };
 });
 
 export const scanFloorplanFn = createServerFn({ method: "POST" })
@@ -33,6 +36,7 @@ export const saveFloorplan = createServerFn({ method: "POST" })
         fileId: id,
         width: z.number().int().min(1).max(20000),
         height: z.number().int().min(1).max(20000),
+        doors: z.array(z.object({ start: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]), end: z.tuple([z.number().min(0).max(100), z.number().min(0).max(100)]) })).max(120).default([]),
         rooms: z.array(z.object({ id: id.nullable(), name: z.string().trim().min(1).max(60), polygon })).max(60),
       })
       .parse(d),
@@ -49,6 +53,7 @@ export const saveFloorplan = createServerFn({ method: "POST" })
       data.width,
       data.height,
     ]);
+    await q(`insert into floorplan_openings (home_id, doors) values ($1, $2) on conflict (home_id) do update set doors = excluded.doors`, [me.homeId, JSON.stringify(data.doors)]);
     // Rooms that are no longer drawn keep their tasks; only their area on the plan is removed.
     await q(`update rooms set polygon = null where home_id = $1`, [me.homeId]);
     const count = await q<{ n: number }>(`select count(*)::int as n from rooms where home_id = $1`, [me.homeId]);

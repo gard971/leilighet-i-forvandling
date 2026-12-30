@@ -39,3 +39,6 @@ use the editor.
 - Push is standard Web Push (VAPID keys in the `settings` table, `public/push-sw.js`), never a third-party push service; the worker must not cache the app. Why: owner's choice.
 - Who gets a notification is decided only in `src/lib/notify-rules.ts`. Why: the rule is tested there.
 - Update `DEPLOY.md` when an environment variable or the start command changes.
+
+- The 3D viewer uses three.js and React Three Fiber with the `3d-game` skill; read it before rendering or performance changes. Why: avoid rendering traps and keep the phone viewer lightweight.
+- Load the 3D viewer lazily behind ClientOnly; its geometry rules live in `src/lib/floorplan-geometry.ts`. Why: keep SSR and the 2D app independent of WebGL.

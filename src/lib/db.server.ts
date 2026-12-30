@@ -30,6 +30,9 @@ create table if not exists floorplans (
   id text primary key, home_id text not null references homes(id) on delete cascade,
   file_id text not null, width int not null, height int not null,
   created_at timestamptz not null default now());
+create table if not exists floorplan_openings (
+  home_id text primary key references homes(id) on delete cascade,
+  doors text not null default '[]');
 create table if not exists rooms (
   id text primary key, home_id text not null references homes(id) on delete cascade,
   name text not null, color text not null, polygon text,

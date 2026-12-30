@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { lazy, Suspense, useRef, useState } from "react";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Loader2, Pencil, Upload } from "lucide-react";
@@ -15,7 +15,10 @@ import { floorplanQuery, roomsQuery, tasksQuery } from "@/lib/queries";
 import type { Floorplan, Room } from "@/lib/types";
 import { pdfFirstPageToImage, prepareImage, uploadBlob } from "@/lib/upload";
 
+const Floorplan3D = lazy(() => import("@/components/app/floorplan-3d"));
+
 export const Route = createFileRoute("/_authenticated/plantegning")({
+  validateSearch: (s): { view?: string } => typeof s["view"] === "string" ? { view: s["view"] } : {},
   head: () => pageHead("Plantegning", "Plantegningen av boligen med rom du kan trykke på."),
   loader: ({ context }) =>
     Promise.all([
@@ -39,6 +42,7 @@ function fromExisting(rooms: Room[]): EditRoom[] {
 }
 
 function FloorplanPage() {
+  const { view } = Route.useSearch();
   const { data: plan } = useSuspenseQuery(floorplanQuery);
   const { data: rooms } = useSuspenseQuery(roomsQuery);
   const { data: tasks } = useSuspenseQuery(tasksQuery);
@@ -60,7 +64,7 @@ function FloorplanPage() {
       const uploaded = await uploadBlob(prepared.blob, "plantegning.jpg");
       setBusy("Leser plantegningen og finner rommene …");
       const result = await scan({ data: { fileId: uploaded.fileId } });
-      const image = { fileId: uploaded.fileId, width: prepared.width, height: prepared.height };
+      const image: Floorplan = { fileId: uploaded.fileId, width: prepared.width, height: prepared.height, doors: result.ok ? result.doors : [] };
       // Rooms that already exist keep their tasks: a found room with the same name is the same room.
       const existing = fromExisting(rooms).map((r) => ({ ...r, polygon: null as EditRoom["polygon"] }));
       const list: EditRoom[] = [];
@@ -88,6 +92,20 @@ function FloorplanPage() {
       setBusy(null);
       if (input.current) input.current.value = "";
     }
+  }
+
+  async function findDoors() {
+    if (!plan) return;
+    setBusy("Finner døråpningene …");
+    try {
+      const result = await scan({ data: { fileId: plan.fileId } });
+      if (!result.ok) {
+        toast.error(result.reason === "no_key" ? "Automatisk lesing er ikke satt opp. Legg til dører i «Rediger rom»." : "Kunne ikke finne dørene. Legg dem til i «Rediger rom».");
+        return;
+      }
+      setEditing({ image: { ...plan, doors: result.doors }, rooms: fromExisting(rooms), notice: `Fant ${result.doors.length} døråpninger. Romfeltene er beholdt. Kontroller dørpunktene før du lagrer. Dette erstatter tidligere dørpunkter når du lagrer.` });
+    } catch { toast.error("Kunne ikke lese døråpningene. Prøv igjen."); }
+    finally { setBusy(null); }
   }
 
   const picker = (
@@ -154,7 +172,11 @@ function FloorplanPage() {
       <PageHeader title="Plantegning" subtitle="Trykk på et rom for å åpne det" />
       {picker}
       <div className="grid gap-3 px-4">
-        <FloorplanView plan={plan} rooms={rooms} openTasks={openTasks} />
+        <div className="grid grid-cols-2 gap-2" aria-label="Visning av plantegningen">
+          <Button asChild variant={view === "3d" ? "outline" : "default"}><Link to="/plantegning" search={{ view: "2d" }}>2D-plantegning</Link></Button>
+          <Button asChild variant={view === "3d" ? "default" : "outline"}><Link to="/plantegning" search={{ view: "3d" }}>3D-modell</Link></Button>
+        </div>
+        {view === "3d" ? <ClientOnly fallback={<p role="status">Laster 3D-visning …</p>}><Suspense fallback={<p role="status">Laster 3D-visning …</p>}><Floorplan3D plan={plan} rooms={rooms} openTasks={openTasks} /></Suspense></ClientOnly> : <FloorplanView plan={plan} rooms={rooms} openTasks={openTasks} />}
         <div className="grid grid-cols-2 gap-3">
           <Button variant="outline" className="gap-2" onClick={() => setEditing({ image: plan, rooms: fromExisting(rooms), notice: null })}>
             <Pencil className="size-4" /> Rediger rom
@@ -163,6 +185,7 @@ function FloorplanPage() {
             <Upload className="size-4" /> Bytt plantegning
           </Button>
         </div>
+        <Button variant="outline" onClick={() => void findDoors()}>Finn døråpninger med AI</Button>
         {notDrawn.length > 0 ? (
           <div className="grid gap-2">
             <h2 className="px-1 text-sm font-semibold text-muted-foreground">Rom som ikke er tegnet inn</h2>

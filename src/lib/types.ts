@@ -75,10 +75,16 @@ export interface TopicDetail extends TopicSummary {
   commentList: TopicComment[];
 }
 
+export interface DoorOpening {
+  start: Point;
+  end: Point;
+}
+
 export interface Floorplan {
   fileId: string;
   width: number;
   height: number;
+  doors?: DoorOpening[];
 }
 
 export interface MemberInfo {

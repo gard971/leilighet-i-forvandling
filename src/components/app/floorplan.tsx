@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
 import { COLORS } from "@/lib/constants";
 import { saveFloorplan } from "@/lib/floorplan.functions";
-import type { Floorplan, Point, Room } from "@/lib/types";
+import type { DoorOpening, Floorplan, Point, Room } from "@/lib/types";
 import { fileUrl } from "@/lib/upload";
 
 export interface EditRoom {
@@ -68,6 +68,7 @@ export function FloorplanView({ plan, rooms, openTasks }: { plan: Floorplan; roo
                   }}
                 />
               ))}
+              {(plan.doors ?? []).map((d, i) => <line key={`door-${i}`} x1={d.start[0]} y1={d.start[1]} x2={d.end[0]} y2={d.end[1]} stroke="currentColor" strokeWidth={5} vectorEffect="non-scaling-stroke" className="pointer-events-none text-foreground" />)}
             </svg>
             {drawn.map((r) => {
               const [cx, cy] = center(r.polygon ?? []);
@@ -124,6 +125,8 @@ export function FloorplanEditor({
   onClose: () => void;
 }) {
   const [rooms, setRooms] = useState<EditRoom[]>(initial);
+  const [doors, setDoors] = useState<DoorOpening[]>(image.doors ?? []);
+  const doorDrag = useRef<{ index: number; end: "start" | "end" } | null>(null);
   const [selected, setSelected] = useState<string | null>(initial.find((r) => r.polygon)?.key ?? null);
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ key: string; index: number | null; last: Point } | null>(null);
@@ -147,6 +150,12 @@ export function FloorplanEditor({
   }
 
   function onMove(e: React.PointerEvent) {
+    const movingDoor = doorDrag.current;
+    if (movingDoor) {
+      const p = toPct(e).map(clamp) as Point;
+      setDoors((list) => list.map((d, i) => i === movingDoor.index ? { ...d, [movingDoor.end]: p } : d));
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const now = toPct(e);
@@ -211,8 +220,8 @@ export function FloorplanEditor({
         className="relative w-full overflow-hidden rounded-2xl border border-border bg-card shadow-card select-none"
         style={{ aspectRatio: `${image.width} / ${image.height}` }}
         onPointerMove={onMove}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
+        onPointerUp={() => { drag.current = null; doorDrag.current = null; }}
+        onPointerCancel={() => { drag.current = null; doorDrag.current = null; }}
       >
         <img src={fileUrl(image.fileId)} alt="Plantegning" className="absolute inset-0 size-full" draggable={false} />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full">
@@ -231,6 +240,12 @@ export function FloorplanEditor({
             />
           ))}
         </svg>
+        {doors.map((door, i) => <svg key={`door-line-${i}`} viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full">
+          <line x1={door.start[0]} y1={door.start[1]} x2={door.end[0]} y2={door.end[1]} stroke="currentColor" strokeWidth={6} vectorEffect="non-scaling-stroke" className="text-foreground" />
+        </svg>)}
+        {doors.flatMap((door, i) => (["start", "end"] as const).map((end) => <button key={`${i}-${end}`} type="button" aria-label={`Dør ${i + 1}, ${end === "start" ? "startpunkt" : "sluttpunkt"}`} className="absolute z-10 size-6 -translate-x-1/2 -translate-y-1/2 touch-none rounded border-2 border-card bg-primary shadow-card" style={{ left: `${door[end][0]}%`, top: `${door[end][1]}%` }}
+          onPointerDown={(e) => { e.stopPropagation(); e.preventDefault(); doorDrag.current = { index: i, end }; e.currentTarget.setPointerCapture(e.pointerId); }}
+          onKeyDown={(e) => { const delta = ({ ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, -0.5], ArrowDown: [0, 0.5] } as Record<string, Point>)[e.key]; if (!delta) return; e.preventDefault(); setDoors((list) => list.map((d, j) => j === i ? { ...d, [end]: [clamp(d[end][0] + delta[0]), clamp(d[end][1] + delta[1])] } : d)); }} />))}
         {drawn.map((r) => {
           const [cx, cy] = center(r.polygon ?? []);
           return (
@@ -258,6 +273,12 @@ export function FloorplanEditor({
       </div>
       <p className="text-xs text-muted-foreground">Trykk på et felt for å velge det. Dra i feltet for å flytte det, eller i hjørnene for å endre formen.</p>
 
+      <section className="grid gap-2 rounded-2xl border border-border bg-card p-3">
+        <h2 className="text-sm font-semibold">Døråpninger ({doors.length})</h2>
+        <p className="text-xs text-muted-foreground">Dra de firkantede punktene til endene av åpningen langs veggen. Dørsving tegnes ikke.</p>
+        {doors.map((_, i) => <div key={i} className="flex items-center justify-between text-sm"><span>Dør {i + 1}</span><Button type="button" variant="ghost" aria-label={`Fjern dør ${i + 1}`} onClick={() => setDoors((list) => list.filter((_, j) => j !== i))}>Fjern</Button></div>)}
+        <Button type="button" variant="outline" disabled={doors.length >= 120} onClick={() => { const poly = active?.polygon; const a = poly?.[0], b = poly?.[1]; const start: Point = a && b ? [a[0] + (b[0] - a[0]) * 0.4, a[1] + (b[1] - a[1]) * 0.4] : [45, 50]; const end: Point = a && b ? [a[0] + (b[0] - a[0]) * 0.6, a[1] + (b[1] - a[1]) * 0.6] : [55, 50]; setDoors((list) => [...list, { start, end }]); }}>Legg til døråpning</Button>
+      </section>
       <ul className="grid gap-2">
         {rooms.map((r) => (
           <li
@@ -318,6 +339,7 @@ export function FloorplanEditor({
                 fileId: image.fileId,
                 width: image.width,
                 height: image.height,
+                doors,
                 rooms: ready.map((r) => ({ id: r.id, name: r.name.trim(), polygon: r.polygon })),
               },
               { onSuccess: onClose },
