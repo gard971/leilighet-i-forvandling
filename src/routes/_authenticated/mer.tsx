@@ -1,24 +1,25 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
-import { Bell, Check, Copy, LogOut, Plus, Share2, Trash2 } from "lucide-react";
+import { Bell, Check, Copy, LogOut, Pencil, Plus, Share2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader, PersonDot } from "@/components/app/basics";
+import { Field, FormSheet, PageHeader, PersonDot } from "@/components/app/basics";
 import { Confirm } from "@/components/app/confirm";
 import { useEnablePush } from "@/components/app/push-prompt";
 import { RouteError, RouteNotFound } from "@/components/app/route-states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useAction, useSimpleAction } from "@/hooks/use-action";
-import { createInviteFn, logoutFn, regenerateCodeFn } from "@/lib/auth.functions";
+import { createInviteFn, logoutFn, mergeMembersFn, regenerateCodeFn, removeMemberFn, renameMemberFn } from "@/lib/auth.functions";
 import { NOTIFICATION_TYPES } from "@/lib/constants";
 import { deleteRoom, saveRoom } from "@/lib/data.functions";
 import { pageHead } from "@/lib/head";
 import { sendTestPush, setPushPref } from "@/lib/push.functions";
 import { getPushStatus, type PushStatus } from "@/lib/push-client";
 import { membersQuery, pushQuery, roomsQuery } from "@/lib/queries";
-import type { Room } from "@/lib/types";
+import type { MemberInfo, Room } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/mer")({
   head: () => pageHead("Mer", "Rom, medlemmer, invitasjon og varsler."),
@@ -73,6 +74,116 @@ function RoomRow({ room }: { room: Room }) {
   );
 }
 
+// Names shown on tasks, items and topics come from the member, so those lists refresh too.
+const MEMBER_KEYS = [["members"], ["session"], ["tasks"], ["shopping"], ["topics"], ["topic"]];
+
+function MemberSheet({
+  member,
+  others,
+  isMe,
+  onClose,
+}: {
+  member: MemberInfo;
+  others: MemberInfo[];
+  isMe: boolean;
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState(member.name);
+  const [into, setInto] = useState("");
+  const rename = useAction(renameMemberFn, MEMBER_KEYS);
+  const merge = useAction(mergeMembersFn, MEMBER_KEYS);
+  const remove = useAction(removeMemberFn, MEMBER_KEYS);
+  const target = others.find((o) => o.id === into);
+  const busy = rename.isPending || merge.isPending || remove.isPending;
+
+  // The signed-in person's own name is part of the page context, which is read again here.
+  function done(res: { ok: boolean; error?: string }, message: string) {
+    if (!res.ok) {
+      toast.error(res.error === "taken" ? "Navnet er allerede i bruk. Slå dem sammen i stedet." : "Det gikk ikke. Prøv igjen.");
+      return;
+    }
+    toast.success(message);
+    void router.invalidate();
+    onClose();
+  }
+
+  return (
+    <div className="grid gap-6">
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim() || name.trim() === member.name) return;
+          rename.mutate({ id: member.id, name: name.trim() }, { onSuccess: (res) => done(res, "Navnet er endret") });
+        }}
+      >
+        <Field label="Navn" htmlFor="edit-member-name">
+          <Input id="edit-member-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className="h-11 text-base" />
+        </Field>
+        <Button type="submit" disabled={busy || !name.trim() || name.trim() === member.name}>
+          Lagre navn
+        </Button>
+      </form>
+
+      {others.length > 0 ? (
+        <div className="grid gap-3 border-t border-border pt-5">
+          <div className="grid gap-1">
+            <p className="text-sm font-medium text-foreground">Samme person med to navn?</p>
+            <p className="text-sm text-muted-foreground">
+              Slå sammen, så flyttes alt {member.name} har lagt inn, og enhetene som er logget inn som {member.name}, over til navnet du velger.
+            </p>
+          </div>
+          <Select value={into} onValueChange={setInto}>
+            <SelectTrigger className="h-11 w-full text-base" aria-label="Slå sammen med">
+              <SelectValue placeholder="Velg navn" />
+            </SelectTrigger>
+            <SelectContent>
+              {others.map((o) => (
+                <SelectItem key={o.id} value={o.id}>
+                  {o.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {target ? (
+            <Confirm
+              trigger={
+                <Button variant="secondary" disabled={busy}>
+                  Slå sammen med {target.name}
+                </Button>
+              }
+              title={`Slå sammen ${member.name} og ${target.name}?`}
+              text={`${member.name} forsvinner fra listen, og alt blir stående under ${target.name}. Dette kan ikke angres.`}
+              action="Slå sammen"
+              onConfirm={() => merge.mutate({ fromId: member.id, intoId: target.id }, { onSuccess: (res) => done(res, "Slått sammen") })}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {!isMe ? (
+        <div className="grid gap-3 border-t border-border pt-5">
+          <p className="text-sm text-muted-foreground">
+            Fjerner du {member.name}, logges enhetene deres ut. Det de har lagt inn beholdes, men uten navn.
+          </p>
+          <Confirm
+            trigger={
+              <Button variant="outline" className="gap-2 text-destructive" disabled={busy}>
+                <Trash2 className="size-4" /> Fjern {member.name}
+              </Button>
+            }
+            title={`Fjerne ${member.name}?`}
+            text="Enhetene deres logges ut, og det de har lagt inn står igjen uten navn. De kan bli med igjen med koden."
+            action="Fjern"
+            onConfirm={() => remove.mutate({ id: member.id }, { onSuccess: (res) => done(res, "Fjernet") })}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const STATUS_TEXT: Record<PushStatus, string> = {
   granted: "Varsler er skrudd på for denne enheten.",
   default: "Varsler er ikke skrudd på for denne enheten ennå.",
@@ -93,6 +204,8 @@ function MorePage() {
   const [invite, setInvite] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [status, setStatus] = useState<PushStatus | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = members.find((m) => m.id === editingId);
   const addRoom = useAction(saveRoom, [["rooms"]]);
   const setPref = useAction(setPushPref, [["push"]]);
   const createInvite = useSimpleAction(createInviteFn);
@@ -102,6 +215,14 @@ function MorePage() {
   const enable = useEnablePush();
 
   useEffect(() => setStatus(getPushStatus()), []);
+
+  // Someone else merged or removed this person: read who is signed in again.
+  const router = useRouter();
+  const known = members.some((m) => m.id === member.id);
+  useEffect(() => {
+    if (known) return;
+    void queryClient.invalidateQueries({ queryKey: ["session"] }).then(() => router.invalidate());
+  }, [known, queryClient, router]);
 
   async function share(link: string) {
     if (navigator.share) {
@@ -148,10 +269,15 @@ function MorePage() {
       <Card title="Husstanden">
         <ul className="grid gap-2">
           {members.map((m) => (
-            <li key={m.id} className="flex items-center gap-2.5 text-base text-foreground">
+            <li key={m.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 text-base text-foreground">
               <PersonDot name={m.name} color={m.color} />
-              <span className="truncate">{m.name}</span>
-              {m.id === member.id ? <span className="text-xs text-muted-foreground">(deg)</span> : null}
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate">{m.name}</span>
+                {m.id === member.id ? <span className="shrink-0 text-xs text-muted-foreground">(deg)</span> : null}
+              </span>
+              <Button size="icon" variant="ghost" className="text-muted-foreground" aria-label={`Endre ${m.name}`} onClick={() => setEditingId(m.id)}>
+                <Pencil className="size-4" />
+              </Button>
             </li>
           ))}
         </ul>
@@ -237,6 +363,18 @@ function MorePage() {
           ))}
         </ul>
       </Card>
+
+      <FormSheet open={Boolean(editing)} onOpenChange={(open) => (open ? null : setEditingId(null))} title={editing ? `Endre ${editing.name}` : "Endre"}>
+        {editing ? (
+          <MemberSheet
+            key={editing.id}
+            member={editing}
+            others={members.filter((m) => m.id !== editing.id)}
+            isMe={editing.id === member.id}
+            onClose={() => setEditingId(null)}
+          />
+        ) : null}
+      </FormSheet>
 
       <div className="px-4">
         <Button

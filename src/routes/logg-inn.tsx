@@ -7,11 +7,18 @@ import { toast } from "sonner";
 import { RouteError, RouteNotFound } from "@/components/app/route-states";
 import { AuthShell } from "@/components/app/auth-shell";
 import { Field } from "@/components/app/basics";
+import { NamePicker } from "@/components/app/name-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { createHomeFn, joinHomeFn } from "@/lib/auth.functions";
+import { createHomeFn, joinHomeFn, namesForCodeFn } from "@/lib/auth.functions";
 import { pageHead } from "@/lib/head";
 import { sessionQuery } from "@/lib/queries";
+import type { MemberInfo } from "@/lib/types";
+
+const JOIN_ERRORS = {
+  blocked: "For mange forsøk. Vent litt og prøv igjen.",
+  wrong: "Koden stemmer ikke. Sjekk den og prøv igjen.",
+} as const;
 
 export const Route = createFileRoute("/logg-inn")({
   head: () => pageHead("Kom i gang", "Bli med i husstandens oppussingsplan med den felles koden."),
@@ -31,6 +38,8 @@ function LoginPage() {
   const navigate = useNavigate();
   const createHome = useServerFn(createHomeFn);
   const joinHome = useServerFn(joinHomeFn);
+  const namesForCode = useServerFn(namesForCodeFn);
+  const [known, setKnown] = useState<MemberInfo[] | null>(null);
   const [homeName, setHomeName] = useState("");
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -45,25 +54,39 @@ function LoginPage() {
     await navigate({ to: "/gjoremal" });
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function run(work: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
-      if (creating) {
-        const res = await createHome({ data: { homeName: homeName.trim(), name: name.trim() } });
-        setNewCode(res.code);
-      } else {
-        const res = await joinHome({ data: { code, name: name.trim() } });
-        if (res.ok) await enter();
-        else setError(res.error === "blocked" ? "For mange forsøk. Vent litt og prøv igjen." : "Koden stemmer ikke. Sjekk den og prøv igjen.");
-      }
+      await work();
     } catch (err) {
       console.error(err);
       setError("Noe gikk galt. Prøv igjen.");
     } finally {
       setBusy(false);
     }
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void run(async () => {
+      if (creating) {
+        const res = await createHome({ data: { homeName: homeName.trim(), name: name.trim() } });
+        setNewCode(res.code);
+      } else {
+        const res = await namesForCode({ data: { code } });
+        if (res.ok) setKnown(res.members);
+        else setError(JOIN_ERRORS[res.error]);
+      }
+    });
+  }
+
+  function join(memberName: string) {
+    void run(async () => {
+      const res = await joinHome({ data: { code, name: memberName } });
+      if (res.ok) await enter();
+      else setError(JOIN_ERRORS[res.error]);
+    });
   }
 
   if (newCode) {
@@ -91,10 +114,29 @@ function LoginPage() {
     );
   }
 
+  if (known && !creating) {
+    return (
+      <AuthShell title="Hvem er du?" text="Velg navnet ditt for å fortsette som samme person på denne enheten, eller skriv et nytt navn.">
+        <NamePicker members={known} busy={busy} error={error} onPick={join} />
+        <Button
+          type="button"
+          variant="ghost"
+          className="mt-2 w-full"
+          onClick={() => {
+            setError(null);
+            setKnown(null);
+          }}
+        >
+          Tilbake
+        </Button>
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell
       title="Rom for rom"
-      text={creating ? "Opprett boligen dere skal pusse opp. Du får en egen kode som bare de du deler den med kan bruke for å bli med." : "Skriv inn boligens kode og navnet ditt. Du trenger bare gjøre dette én gang på denne telefonen."}
+      text={creating ? "Opprett boligen dere skal pusse opp. Du får en egen kode som bare de du deler den med kan bruke for å bli med." : "Skriv inn boligens kode. Du trenger bare gjøre dette én gang på denne enheten."}
     >
       <form onSubmit={submit} className="grid gap-4">
         {creating ? (
@@ -106,16 +148,18 @@ function LoginPage() {
             <Input id="home-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" className="h-12 text-base tracking-widest uppercase" autoComplete="off" autoCapitalize="characters" />
           </Field>
         )}
-        <Field label="Navnet ditt" htmlFor="member-name">
-          <Input id="member-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Fornavn" className="h-12 text-base" autoComplete="given-name" />
-        </Field>
+        {creating ? (
+          <Field label="Navnet ditt" htmlFor="member-name">
+            <Input id="member-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Fornavn" className="h-12 text-base" autoComplete="given-name" />
+          </Field>
+        ) : null}
         {error ? (
           <p role="alert" className="text-sm font-medium text-destructive">
             {error}
           </p>
         ) : null}
-        <Button type="submit" size="lg" disabled={busy || !name.trim() || (creating ? !homeName.trim() : !code.trim())}>
-          {creating ? "Opprett boligen" : "Bli med"}
+        <Button type="submit" size="lg" disabled={busy || (creating ? !homeName.trim() || !name.trim() : !code.trim())}>
+          {creating ? "Opprett boligen" : "Fortsett"}
         </Button>
         <Button
           type="button"

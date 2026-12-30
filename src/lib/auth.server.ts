@@ -137,12 +137,14 @@ export async function createHome(homeName: string, memberName: string): Promise<
 }
 
 export type JoinResult = { ok: true } | { ok: false; error: "wrong" | "blocked" };
+export type NamesResult =
+  | { ok: true; members: { id: string; name: string; color: string }[] }
+  | { ok: false; error: "wrong" | "blocked" };
 
-export async function joinWithCode(code: string, memberName: string): Promise<JoinResult> {
-  const keys = await takeSharedAttempts("home-code");
-  if (!keys) return { ok: false, error: "blocked" };
-  if (normalizeCode(code).length < MIN_CODE_LENGTH) return { ok: false, error: "wrong" };
-  type HomeRow = { id: string; code_hash: string; session_version: number };
+type HomeRow = { id: string; code_hash: string; session_version: number };
+
+async function findHomeByCode(code: string): Promise<HomeRow | null> {
+  if (normalizeCode(code).length < MIN_CODE_LENGTH) return null;
   const lookup = codeLookup(code);
   const found = await q<HomeRow>(`select id, code_hash, session_version from homes where code_lookup = $1`, [lookup]);
   let home = found.find((h) => verifyCode(code, h.code_hash));
@@ -152,6 +154,28 @@ export async function joinWithCode(code: string, memberName: string): Promise<Jo
     home = older.find((h) => verifyCode(code, h.code_hash));
     if (home) await q(`update homes set code_lookup = $1 where id = $2`, [lookup, home.id]);
   }
+  return home ?? null;
+}
+
+async function findHomeByInvite(token: string): Promise<{ id: string; session_version: number } | null> {
+  const rows = await q<{ id: string; session_version: number }>(
+    `select h.id, h.session_version from invites i join homes h on h.id = i.home_id
+     where i.token_hash = $1 and i.expires_at > now()`,
+    [sha(token)],
+  );
+  return rows[0] ?? null;
+}
+
+const namesIn = (homeId: string) =>
+  q<{ id: string; name: string; color: string }>(
+    `select id, name, color from members where home_id = $1 order by created_at`,
+    [homeId],
+  );
+
+export async function joinWithCode(code: string, memberName: string): Promise<JoinResult> {
+  const keys = await takeSharedAttempts("home-code");
+  if (!keys) return { ok: false, error: "blocked" };
+  const home = await findHomeByCode(code);
   if (!home) return { ok: false, error: "wrong" };
   await returnSharedAttempts(keys);
   const memberId = await findOrCreateMember(home.id, memberName);
@@ -162,17 +186,32 @@ export async function joinWithCode(code: string, memberName: string): Promise<Jo
 export async function joinWithInvite(token: string, memberName: string): Promise<JoinResult> {
   const keys = await takeSharedAttempts("invite");
   if (!keys) return { ok: false, error: "blocked" };
-  const rows = await q<{ home_id: string; session_version: number }>(
-    `select i.home_id, h.session_version from invites i join homes h on h.id = i.home_id
-     where i.token_hash = $1 and i.expires_at > now()`,
-    [sha(token)],
-  );
-  const invite = rows[0];
-  if (!invite) return { ok: false, error: "wrong" };
+  const home = await findHomeByInvite(token);
+  if (!home) return { ok: false, error: "wrong" };
   await returnSharedAttempts(keys);
-  const memberId = await findOrCreateMember(invite.home_id, memberName);
-  await startSession(memberId, invite.session_version);
+  const memberId = await findOrCreateMember(home.id, memberName);
+  await startSession(memberId, home.session_version);
   return { ok: true };
+}
+
+// The names in a home are shown only to someone who already holds its code or an invitation,
+// and guesses count against the same limits as joining.
+export async function namesForCode(code: string): Promise<NamesResult> {
+  const keys = await takeSharedAttempts("home-code");
+  if (!keys) return { ok: false, error: "blocked" };
+  const home = await findHomeByCode(code);
+  if (!home) return { ok: false, error: "wrong" };
+  await returnSharedAttempts(keys);
+  return { ok: true, members: await namesIn(home.id) };
+}
+
+export async function namesForInvite(token: string): Promise<NamesResult> {
+  const keys = await takeSharedAttempts("invite");
+  if (!keys) return { ok: false, error: "blocked" };
+  const home = await findHomeByInvite(token);
+  if (!home) return { ok: false, error: "wrong" };
+  await returnSharedAttempts(keys);
+  return { ok: true, members: await namesIn(home.id) };
 }
 
 export async function createInvite(homeId: string): Promise<string> {

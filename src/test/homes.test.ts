@@ -11,8 +11,9 @@ vi.mock("@tanstack/react-start/server", () => ({
 
 import { adminHomes, adminSignIn, adminStats, deleteHome, isAdmin } from "@/lib/admin.server";
 import { createAiCode, returnScan, revokeAiCode, takeScan, unlockAi } from "@/lib/ai-quota.server";
-import { createHome, getMember, joinWithCode } from "@/lib/auth.server";
-import { q } from "@/lib/db.server";
+import { createHome, getMember, joinWithCode, namesForCode } from "@/lib/auth.server";
+import { newId, q } from "@/lib/db.server";
+import { mergeMembers, removeMember, renameMember } from "@/lib/members.server";
 
 // Starting the in-memory database takes a few seconds, so it happens before the first test.
 beforeAll(async () => {
@@ -165,5 +166,85 @@ describe("admin page", () => {
     expect(after.homes).toBe(before.homes - 1);
     expect(after.members).toBe(before.members - 1);
     expect(await getMember()).toBeNull();
+  });
+});
+
+describe("one person on several devices", () => {
+  const names = async (home: string) =>
+    (await q<{ name: string }>(`select name from members where home_id = $1 order by created_at`, [home])).map((m) => m.name);
+
+  it("joins the same person when the same name is used again, whatever the letter case", async () => {
+    const home = await createHome("Toenheter", "Gard");
+    const first = await getMember();
+    cookies.clear();
+    expect(await joinWithCode(home.code, "gard")).toEqual({ ok: true });
+    const second = await getMember();
+    expect(second?.id).toBe(first?.id);
+    expect(await names(second?.homeId ?? "")).toEqual(["Gard"]);
+  });
+
+  it("shows the names in a home only to someone with its code", async () => {
+    const home = await createHome("Navneliste", "Kari");
+    cookies.clear();
+    await joinWithCode(home.code, "Ola");
+    cookies.clear();
+    const shown = await namesForCode(home.code);
+    expect(shown.ok && shown.members.map((m) => m.name)).toEqual(["Kari", "Ola"]);
+    expect(await namesForCode("AAAA-BBBB-CCCC")).toEqual({ ok: false, error: "wrong" });
+    expect(await getMember()).toBeNull();
+  });
+
+  it("refuses a new name that someone else in the home already has", async () => {
+    const home = await createHome("Navnebytte", "Kari");
+    const kari = await getMember();
+    cookies.clear();
+    await joinWithCode(home.code, "Ola");
+    const ola = await getMember();
+    if (!kari || !ola) throw new Error("not signed in");
+    expect(await renameMember(ola.homeId, ola.id, "KARI")).toEqual({ ok: false, error: "taken" });
+    expect(await renameMember(ola.homeId, ola.id, "Ola N")).toEqual({ ok: true });
+    expect(await names(ola.homeId)).toEqual(["Kari", "Ola N"]);
+  });
+
+  it("merging moves what the person added and their signed-in device to the other name", async () => {
+    const home = await createHome("Sammenslåing", "Gard");
+    const gard = await getMember();
+    cookies.clear();
+    await joinWithCode(home.code, "Gard S");
+    const dup = await getMember();
+    if (!gard || !dup) throw new Error("not signed in");
+    await q(`insert into tasks (id, home_id, title, created_by) values ($1, $2, 'Male stua', $3)`, [newId(), dup.homeId, dup.id]);
+
+    expect(await mergeMembers(dup.homeId, dup.id, gard.id)).toEqual({ ok: true });
+    expect(await names(gard.homeId)).toEqual(["Gard"]);
+    const tasks = await q<{ created_by: string }>(`select created_by from tasks where home_id = $1`, [gard.homeId]);
+    expect(tasks.map((t) => t.created_by)).toEqual([gard.id]);
+    expect((await getMember())?.id).toBe(gard.id);
+  });
+
+  it("removing someone signs them out, and nobody can remove themselves", async () => {
+    const home = await createHome("Fjerning", "Kari");
+    const kari = await getMember();
+    cookies.clear();
+    await joinWithCode(home.code, "Ola");
+    const ola = await getMember();
+    if (!kari || !ola) throw new Error("not signed in");
+    expect(await removeMember(kari.homeId, kari.id, kari.id)).toEqual({ ok: false, error: "self" });
+    expect(await removeMember(kari.homeId, kari.id, ola.id)).toEqual({ ok: true });
+    expect(await getMember()).toBeNull();
+    expect(await names(kari.homeId)).toEqual(["Kari"]);
+  });
+
+  it("cannot rename, merge or remove someone in another home", async () => {
+    await createHome("Mitt hjem", "Kari");
+    const mine = await getMember();
+    cookies.clear();
+    await createHome("Naboen", "Ola");
+    const other = await getMember();
+    if (!mine || !other) throw new Error("not signed in");
+    expect(await renameMember(mine.homeId, other.id, "Hacket")).toEqual({ ok: false, error: "missing" });
+    expect(await mergeMembers(mine.homeId, other.id, mine.id)).toEqual({ ok: false, error: "missing" });
+    expect(await removeMember(mine.homeId, mine.id, other.id)).toEqual({ ok: false, error: "missing" });
+    expect(await names(other.homeId)).toEqual(["Ola"]);
   });
 });

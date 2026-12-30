@@ -8,6 +8,8 @@ Ferdig: nærliggende vegger og gulv møtes på midten i 3D uten å endre lagrede
 
 Ferdig: flere boliger med egen kode, én AI-lesing per bolig (masterkode `MASTER_CODE` for flere), og hjørner som retter seg mot nabohjørnene i redigering.
 
+Ferdig: navneliste ved innlogging (vises først når koden eller invitasjonen er godkjent) og endring, sammenslåing og fjerning av medlemmer under «Mer».
+
 Åpent, venter på eieren:
 
 - [ ] `ADMIN_PASSWORD` (minst 12 tegn) må legges inn i `.env` på serveren for å åpne `/admin` (AI-koder, statistikk, boliger).
