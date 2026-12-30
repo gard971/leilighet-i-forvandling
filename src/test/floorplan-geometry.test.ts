@@ -1,8 +1,49 @@
 import { describe, expect, it } from "vitest";
-import { modelTransform, wallPieces } from "@/lib/floorplan-geometry";
+import { joinRoomWalls, modelTransform, modelWallSegments, wallPieces } from "@/lib/floorplan-geometry";
 import type { Point } from "@/lib/types";
 const identity = (p: Point) => p;
+const room = (id: string, polygon: Point[]) => ({ id, name: id, color: "red", polygon });
 describe("simple 3D floor plan", () => {
+  it("moves both facing walls and floors to the middle without changing saved coordinates", () => {
+    const rooms = [room("a", [[0, 0], [4, 0], [4, 4], [0, 4]]), room("b", [[4.4, 0], [8, 0], [8, 4], [4.4, 4]])];
+    const original = structuredClone(rooms);
+    const joined = joinRoomWalls(rooms);
+    expect(joined[0]?.polygon?.[1]?.[0]).toBeCloseTo(4.2);
+    expect(joined[0]?.polygon?.[2]?.[0]).toBeCloseTo(4.2);
+    expect(joined[1]?.polygon?.[0]?.[0]).toBeCloseTo(4.2);
+    expect(joined[1]?.polygon?.[3]?.[0]).toBeCloseTo(4.2);
+    expect(rooms).toEqual(original);
+    expect(modelWallSegments(joined)).toHaveLength(7);
+  });
+  it("joins one long wall to two shorter walls at a T junction", () => {
+    const joined = joinRoomWalls([room("a", [[0, 0], [4, 0], [4, 8], [0, 8]]), room("b", [[4.4, 0], [8, 0], [8, 3.8], [4.4, 3.8]]), room("c", [[4.4, 4.2], [8, 4.2], [8, 8], [4.4, 8]])]);
+    expect(joined[0]?.polygon?.[1]).toEqual([4.2, 0]);
+    expect(joined[1]?.polygon?.[2]).toEqual([8, 4]);
+    expect(joined[2]?.polygon?.[0]).toEqual([4.2, 4]);
+    const shared = modelWallSegments(joined).filter((s) => Math.abs(s.start[0] - 4.2) < 0.001 && Math.abs(s.end[0] - 4.2) < 0.001);
+    expect(shared).toHaveLength(2);
+  });
+  it("keeps larger gaps, exterior edges and narrow rooms intact", () => {
+    const rooms = [room("a", [[0, 0], [4, 0], [4, 4], [0, 4]]), room("b", [[4.8, 0], [8, 0], [8, 4], [4.8, 4]]), room("narrow", [[10, 0], [10.3, 0], [10.3, 4], [10, 4]])];
+    expect(joinRoomWalls(rooms)).toEqual(rooms);
+  });
+  it("joins slightly slanted facing walls, including opposite polygon winding", () => {
+    const joined = joinRoomWalls([room("a", [[0, 0], [4, 0], [4, 4], [0, 4]]), room("b", [[4.4, 4], [8, 4], [8, 0], [4.3, 0]])]);
+    expect(joined[0]?.polygon?.[1]?.[0]).toBeCloseTo(4.15, 2);
+    expect(joined[1]?.polygon?.[0]?.[0]).toBeCloseTo(4.2);
+    expect(joined[1]?.polygon?.[3]?.[0]).toBeCloseTo(4.15, 2);
+    expect(joined[0]?.polygon?.[1]).toEqual(joined[1]?.polygon?.[3]);
+    expect(joined[0]?.polygon?.[2]).toEqual(joined[1]?.polygon?.[0]);
+  });
+  it("still cuts the door opening after the walls meet in the middle", () => {
+    const joined = joinRoomWalls([room("a", [[0, 0], [4, 0], [4, 4], [0, 4]]), room("b", [[4.4, 0], [8, 0], [8, 4], [4.4, 4]])]);
+    const poly = joined[0]!.polygon!;
+    const pieces = wallPieces(poly[1]!, poly[2]!, [{ start: [4, 1], end: [4, 2] }], identity);
+    expect(pieces).toHaveLength(3);
+    expect(pieces[1]?.bottom).toBe(2.1);
+    expect(pieces[1]?.start).toEqual([4.2, 1]);
+    expect(pieces[1]?.end).toEqual([4.2, 2]);
+  });
   it("preserves the image aspect ratio rather than stretching rooms to squares", () => {
     const transform = modelTransform({ fileId: "f", width: 2000, height: 1000 }, [{ id: "r", name: "Stue", color: "red", polygon: [[0, 0], [100, 0], [100, 100], [0, 100]] }]);
     expect(transform([0, 0])).toEqual([-6, -3]);

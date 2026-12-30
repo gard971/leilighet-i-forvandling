@@ -4,6 +4,8 @@ Ferdig: grunnmur og innlogging, rom og gjøremål, handleliste, drøfting, plant
 
 Ferdig: enkel 3D-visning, redigerbare døråpninger, rotasjon, zoom og romvalg; kontrollert i nettleser på mobilstørrelse.
 
+Ferdig: nærliggende vegger og gulv møtes på midten i 3D uten å endre lagrede rompunkter; kontrollert med tester og i nettleser med et bevisst mellomrom.
+
 Åpent, venter på eieren:
 
 - [ ] Ny AI-lesing av døråpninger må prøves mot eierens ekte plantegning på egen server.
