@@ -36,7 +36,8 @@ use the editor.
 - SQL must work on both drivers: `$n` parameters, text ids from `newId()`, `count(*)::int`, `double precision` for prices, JSON stored as text. Why: the two drivers decode bigint, numeric and jsonb differently.
 - Uploaded files are stored in the `files` table and served through `/api/files/$id` after a session check. Why: one backup covers everything and no extra storage service is needed.
 - Several homes share one server; every query is scoped by the member's `homeId`, and a code finds its home through `homes.code_lookup`. Why: households must not reach each other's data.
-- AI quota per home lives only in `src/lib/ai-quota.server.ts` (`MASTER_CODE` unlocks more). Why: the owner pays for the AI key.
+- AI quota per home and AI codes live only in `src/lib/ai-quota.server.ts`. Why: the owner pays for the AI key.
+- `/admin` uses its own password (`ADMIN_PASSWORD`, `admin_sessions`); every admin server function calls `requireAdmin()`, and admin data in `src/lib/admin.server.ts` returns counts only, never member names or content. Why: GDPR and the owner's request.
 - Sign-in is app-built: a household code per home (scrypt hash, attempt limits in `sign_in_attempts`) plus a `sessions` table; every server function and API route calls `requireMember()`/`getMember()`. Why: the owner wants sign-in without email or passwords.
 - Push is standard Web Push (VAPID keys in the `settings` table, `public/push-sw.js`), never a third-party push service; the worker must not cache the app. Why: owner's choice.
 - Who gets a notification is decided only in `src/lib/notify-rules.ts`. Why: the rule is tested there.

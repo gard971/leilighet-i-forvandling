@@ -75,6 +75,18 @@ alter table homes add column if not exists code_lookup text;
 alter table homes add column if not exists ai_scans int not null default 0;
 alter table homes add column if not exists ai_unlocked boolean not null default false;
 create index if not exists homes_code_lookup on homes (code_lookup);
+alter table homes add column if not exists ai_extra int not null default 0;
+create table if not exists admin_sessions (
+  token_hash text primary key, password_version text not null,
+  created_at timestamptz not null default now());
+create table if not exists ai_codes (
+  id text primary key, label text not null, code_lookup text not null unique,
+  max_homes int not null, scans int, uses int not null default 0,
+  revoked boolean not null default false, created_at timestamptz not null default now());
+create table if not exists ai_code_uses (
+  code_id text not null references ai_codes(id) on delete cascade,
+  home_id text not null references homes(id) on delete cascade,
+  primary key (code_id, home_id));
 `;
 
 function plain(row: Row): Row {

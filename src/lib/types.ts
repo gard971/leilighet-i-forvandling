@@ -87,6 +87,42 @@ export interface Floorplan {
   doors?: DoorOpening[];
 }
 
+/** Admin overview: counts only. No member names, content or per-person activity. */
+export interface AdminStats {
+  homes: number;
+  members: number;
+  tasks: number;
+  tasksDone: number;
+  shoppingItems: number;
+  topics: number;
+  files: number;
+  fileBytes: number;
+  aiScans: number;
+  devicesWithPush: number;
+}
+
+export interface AdminHome {
+  id: string;
+  name: string;
+  createdAt: string;
+  members: number;
+  fileBytes: number;
+  aiScans: number;
+  /** null means unlimited */
+  aiLimit: number | null;
+}
+
+export interface AiCodeInfo {
+  id: string;
+  label: string;
+  maxHomes: number;
+  /** null means unlimited readings for a home that uses the code */
+  scans: number | null;
+  uses: number;
+  revoked: boolean;
+  createdAt: string;
+}
+
 export interface MemberInfo {
   id: string;
   name: string;

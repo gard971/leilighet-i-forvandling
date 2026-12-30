@@ -30,12 +30,17 @@ Tabellene opprettes automatisk ved første oppstart. Oppdatering: `git pull`, by
 | `AI_BASE_URL` | Nei | OpenAI-kompatibel adresse. Standard er Google Gemini: `https://generativelanguage.googleapis.com/v1beta/openai`. |
 | `AI_MODEL` | Nei | Modell med bildestøtte. Standard `gemini-3.5-flash-lite`. |
 | `AI_SCAN_DEBUG` | Nei | Sett til `1` midlertidig for å logge råsvaret fra plantegningslesing på serveren. Kan inneholde romnavn og koordinater; slå av etter feilsøking. |
-| `MASTER_CODE` | Nei | Masterkode (minst 12 tegn) som låser opp flere AI-lesinger for en bolig. Hver bolig får én AI-lesing uten koden. Uten denne kan ingen låse opp flere. |
+| `ADMIN_PASSWORD` | Nei | Passord (minst 12 tegn) til administratorsiden på `/admin`. Uten dette er siden stengt. Der lages AI-koder, og du ser statistikk og boliger. |
+| `MASTER_CODE` | Nei | Valgfri fast kode (minst 12 tegn) som gir en bolig ubegrenset AI-lesing. Hver bolig får én AI-lesing uten kode; ellers brukes AI-koder laget på `/admin`. |
 | `VAPID_SUBJECT` | Anbefalt | Kontaktadresse for varsler, f.eks. `mailto:deg@eksempel.no`. |
 
 Nøklene for varsler lages automatisk første gang og lagres i databasen.
 
 Plantegningslesing ber modellen om `[x,y]`-koordinater fra 0 til 1000 over hele bildet og omregner dem til prosent for visning. Romforslag må kontrolleres før lagring; AI kan fremdeles plassere hjørner feil. Etter oppdatering må plantegningen skannes på nytt for å få nye koordinater; eksisterende lagrede rom endres ikke automatisk.
+
+## Administrasjon og personvern
+
+`/admin` viser bare tall: antall boliger, medlemmer, gjøremål, filer og AI-lesinger, og per bolig navn, opprettelsesdato og antall. Den viser aldri medlemsnavn, innhold eller filer, og appen sporer ikke besøkende. IP-adresser brukes bare til å begrense feil kodeforsøk og slettes etter ett døgn. «Slett bolig» fjerner boligen med alle medlemmer, filer og data.
 
 ## Proxy
 

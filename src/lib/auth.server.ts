@@ -28,7 +28,7 @@ export function normalizeCode(code: string): string {
   return code.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-function generateCode(): string {
+export function generateCode(): string {
   const bytes = randomBytes(MIN_CODE_LENGTH);
   let out = "";
   for (const b of bytes) out += CODE_ALPHABET[b % CODE_ALPHABET.length];
@@ -65,9 +65,12 @@ export async function takeAttempt(key: string, limit: number, windowSeconds: num
   return rows[0]?.ok === true;
 }
 
+export function clientAddress(): string {
+  return getRequestHeader("cf-connecting-ip") ?? getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ?? "none";
+}
+
 async function takeSharedAttempts(name: string): Promise<{ addressKey: string; sharedKey: string } | null> {
-  const address =
-    getRequestHeader("cf-connecting-ip") ?? getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ?? "none";
+  const address = clientAddress();
   const addressKey = `shared:${name}:${address}`;
   const sharedKey = `shared:${name}`;
   if (!(await takeAttempt(addressKey, 30, 15 * 60))) return null;

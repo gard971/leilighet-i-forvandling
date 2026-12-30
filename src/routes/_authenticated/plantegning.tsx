@@ -64,14 +64,14 @@ function FloorplanPage() {
       if (res.ok) {
         setLocked(false);
         setMaster("");
-        toast.success("AI-lesing er låst opp for boligen. Prøv igjen.");
+        toast.success("Boligen har fått flere AI-lesinger. Prøv igjen.");
       } else {
         toast.error(
           res.error === "blocked"
             ? "For mange forsøk. Vent litt og prøv igjen."
             : res.error === "not_set"
-              ? "Masterkode er ikke satt opp på serveren."
-              : "Masterkoden stemmer ikke.",
+              ? "Ingen AI-koder er satt opp ennå."
+              : "Koden stemmer ikke eller er brukt opp.",
         );
       }
     } catch {
@@ -84,9 +84,9 @@ function FloorplanPage() {
   const masterCard = locked ? (
     <form onSubmit={submitMaster} className="grid gap-2 rounded-2xl border border-border bg-card p-4 shadow-card">
       <h2 className="text-sm font-semibold text-foreground">AI-lesingen er brukt opp</h2>
-      <p className="text-xs text-muted-foreground">Hver bolig får én AI-lesing. Skriv inn masterkoden for å låse opp flere, eller tegn inn rom og dører selv.</p>
-      <label htmlFor="master-code" className="sr-only">Masterkode</label>
-      <Input id="master-code" type="password" value={master} onChange={(e) => setMaster(e.target.value)} placeholder="Masterkode" className="h-11 text-base" autoComplete="off" />
+      <p className="text-xs text-muted-foreground">Hver bolig får én AI-lesing. Skriv inn en AI-kode for å få flere, eller tegn inn rom og dører selv.</p>
+      <label htmlFor="master-code" className="sr-only">AI-kode</label>
+      <Input id="master-code" value={master} onChange={(e) => setMaster(e.target.value)} placeholder="AI-kode" className="h-11 text-base" autoComplete="off" />
       <Button type="submit" disabled={unlocking || !master.trim()}>Lås opp</Button>
     </form>
   ) : null;
@@ -124,7 +124,7 @@ function FloorplanPage() {
         notice: result.ok
           ? `Fant ${result.rooms.length} rom. Rett navn og juster feltene før du lagrer.`
           : result.reason === "limit"
-            ? "Boligen har brukt sin ene AI-lesing. Tegn inn rommene selv med «Legg til rom», eller lås opp flere med masterkoden på Plantegning-siden."
+            ? "Boligen har brukt sin ene AI-lesing. Tegn inn rommene selv med «Legg til rom», eller få flere med en AI-kode på Plantegning-siden."
           : result.reason === "no_key"
             ? "Automatisk lesing er ikke satt opp ennå. Tegn inn rommene selv med «Legg til rom»."
             : "Klarte ikke å lese tegningen automatisk. Tegn inn rommene selv med «Legg til rom».",

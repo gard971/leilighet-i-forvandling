@@ -9,7 +9,8 @@ vi.mock("@tanstack/react-start/server", () => ({
   getRequestHeader: () => undefined,
 }));
 
-import { returnScan, takeScan, unlockAi } from "@/lib/ai-quota.server";
+import { adminHomes, adminSignIn, adminStats, deleteHome, isAdmin } from "@/lib/admin.server";
+import { createAiCode, returnScan, revokeAiCode, takeScan, unlockAi } from "@/lib/ai-quota.server";
 import { createHome, getMember, joinWithCode } from "@/lib/auth.server";
 import { q } from "@/lib/db.server";
 
@@ -99,5 +100,70 @@ describe("AI readings per home", () => {
     vi.stubEnv("MASTER_CODE", "kort");
     await createHome("Bolig D", "Kari");
     expect(await unlockAi(await homeId(), "kort")).toEqual({ ok: false, error: "not_set" });
+  });
+});
+
+describe("AI codes made by the admin", () => {
+  it("gives the stated number of readings, once per home, to the stated number of homes", async () => {
+    vi.stubEnv("MASTER_CODE", undefined);
+    const code = await createAiCode("Test", 1, 2);
+    await createHome("Kodebolig A", "Kari");
+    const a = await homeId();
+    cookies.clear();
+    await createHome("Kodebolig B", "Ola");
+    const b = await homeId();
+
+    expect(await takeScan(a)).toBe(true);
+    expect(await takeScan(a)).toBe(false);
+    expect(await unlockAi(a, code)).toEqual({ ok: true });
+    expect(await takeScan(a)).toBe(true);
+    expect(await takeScan(a)).toBe(true);
+    expect(await takeScan(a)).toBe(false);
+
+    expect(await unlockAi(a, code)).toEqual({ ok: false, error: "wrong" });
+    expect(await unlockAi(b, code)).toEqual({ ok: false, error: "wrong" });
+  });
+
+  it("refuses a code that was revoked", async () => {
+    vi.stubEnv("MASTER_CODE", undefined);
+    const code = await createAiCode("Trekkes tilbake", 5, null);
+    const rows = await q<{ id: string }>(`select id from ai_codes where label = 'Trekkes tilbake'`);
+    await revokeAiCode(rows[0]?.id ?? "");
+    await createAiCode("Fortsatt aktiv", 5, null);
+    await createHome("Kodebolig C", "Kari");
+    expect(await unlockAi(await homeId(), code)).toEqual({ ok: false, error: "wrong" });
+  });
+});
+
+describe("admin page", () => {
+  it("is closed without a password of at least 12 characters", async () => {
+    vi.stubEnv("ADMIN_PASSWORD", "kort");
+    expect(await adminSignIn("kort")).toEqual({ ok: false, error: "not_set" });
+    expect(await isAdmin()).toBe(false);
+  });
+
+  it("opens only with the right password, and closes when the password changes", async () => {
+    vi.stubEnv("ADMIN_PASSWORD", "et-langt-adminpassord");
+    expect(await adminSignIn("feil-passord-123456")).toEqual({ ok: false, error: "wrong" });
+    expect(await isAdmin()).toBe(false);
+    expect(await adminSignIn("et-langt-adminpassord")).toEqual({ ok: true });
+    expect(await isAdmin()).toBe(true);
+    vi.stubEnv("ADMIN_PASSWORD", "et-nytt-adminpassord");
+    expect(await isAdmin()).toBe(false);
+  });
+
+  it("shows counts but never member names, and deleting a home removes its members", async () => {
+    await createHome("Personvernbolig", "Fornavnsen");
+    const id = await homeId();
+    const before = await adminStats();
+    const homes = await adminHomes();
+    expect(homes.find((h) => h.id === id)).toMatchObject({ name: "Personvernbolig", members: 1, aiScans: 0, aiLimit: 1 });
+    expect(JSON.stringify([before, homes])).not.toContain("Fornavnsen");
+
+    await deleteHome(id);
+    const after = await adminStats();
+    expect(after.homes).toBe(before.homes - 1);
+    expect(after.members).toBe(before.members - 1);
+    expect(await getMember()).toBeNull();
   });
 });

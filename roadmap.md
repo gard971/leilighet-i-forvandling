@@ -10,7 +10,7 @@ Ferdig: flere boliger med egen kode, én AI-lesing per bolig (masterkode `MASTER
 
 Åpent, venter på eieren:
 
-- [ ] `MASTER_CODE` (minst 12 tegn) må legges inn i `.env` på serveren for at flere AI-lesinger skal kunne låses opp.
+- [ ] `ADMIN_PASSWORD` (minst 12 tegn) må legges inn i `.env` på serveren for å åpne `/admin` (AI-koder, statistikk, boliger).
 
 - [ ] Ny AI-lesing av døråpninger må prøves mot eierens ekte plantegning på egen server.
 - [ ] 3D-ytelse og tofingerstyring må prøves på en ekte telefon.

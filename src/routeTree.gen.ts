@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as LoggInnRouteImport } from './routes/logg-inn'
 import { Route as AuthenticatedGjoremalRouteImport } from './routes/_authenticated/gjoremal'
 import { Route as AuthenticatedHandlelisteRouteImport } from './routes/_authenticated/handleliste'
@@ -30,6 +31,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoggInnRoute = LoggInnRouteImport.update({
@@ -94,6 +100,7 @@ const ApiFilesIdRoute = ApiFilesIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/logg-inn': typeof LoggInnRoute
   '/gjoremal': typeof AuthenticatedGjoremalRoute
   '/handleliste': typeof AuthenticatedHandlelisteRoute
@@ -108,6 +115,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
   '/logg-inn': typeof LoggInnRoute
   '/gjoremal': typeof AuthenticatedGjoremalRoute
   '/handleliste': typeof AuthenticatedHandlelisteRoute
@@ -124,6 +132,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/admin': typeof AdminRoute
   '/logg-inn': typeof LoggInnRoute
   '/_authenticated/gjoremal': typeof AuthenticatedGjoremalRoute
   '/_authenticated/handleliste': typeof AuthenticatedHandlelisteRoute
@@ -140,6 +149,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/logg-inn'
     | '/gjoremal'
     | '/handleliste'
@@ -154,6 +164,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/admin'
     | '/logg-inn'
     | '/gjoremal'
     | '/handleliste'
@@ -169,6 +180,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_authenticated'
+    | '/admin'
     | '/logg-inn'
     | '/_authenticated/gjoremal'
     | '/_authenticated/handleliste'
@@ -185,6 +197,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  AdminRoute: typeof AdminRoute
   LoggInnRoute: typeof LoggInnRoute
   ApiUploadRoute: typeof ApiUploadRoute
   BliMedTokenRoute: typeof BliMedTokenRoute
@@ -205,6 +218,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/logg-inn': {
@@ -314,6 +334,7 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  AdminRoute: AdminRoute,
   LoggInnRoute: LoggInnRoute,
   ApiUploadRoute: ApiUploadRoute,
   BliMedTokenRoute: BliMedTokenRoute,
