@@ -242,7 +242,7 @@ function TaskRow({
       data-task-id={task.id}
       {...(dragHandlers ?? {})}
       title={reorderable && !task.done ? "Hold inne og dra for å flytte" : undefined}
-      className={`grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 ${groupSize > 1 ? "bg-brand/5" : ""} ${isDragging ? "opacity-50" : ""} ${dropPlacement === "before" ? "border-t-2 border-brand" : dropPlacement === "after" ? "border-b-2 border-brand" : ""}`}
+      className={`grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 ${reorderable && !task.done ? "select-none [-webkit-touch-callout:none]" : ""} ${groupSize > 1 ? "bg-brand/5" : ""} ${isDragging ? "opacity-50" : ""} ${dropPlacement === "before" ? "border-t-2 border-brand" : dropPlacement === "after" ? "border-b-2 border-brand" : ""}`}
       style={reorderable && !task.done ? { touchAction: "pan-y" } : undefined}
     >
       <Checkbox
@@ -444,7 +444,8 @@ export function TaskSection({
       onPointerUp: (event) => endDrag(event),
       onPointerCancel: (event) => endDrag(event, true),
       onContextMenu: (event) => {
-        if (dragGesture.current?.active) event.preventDefault();
+        // Long-press must not open the browser's text-selection/callout menu.
+        event.preventDefault();
       },
     };
   }
