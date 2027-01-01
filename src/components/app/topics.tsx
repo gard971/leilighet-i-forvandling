@@ -6,20 +6,25 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAction } from "@/hooks/use-action";
 import { CATEGORIES, categoryLabel } from "@/lib/constants";
-import { addTopic } from "@/lib/data.functions";
+import { addTopic, updateTopic } from "@/lib/data.functions";
 import type { Room, TopicSummary } from "@/lib/types";
 import { Field, FormSheet, RoomChip, RoomSelect } from "./basics";
 
-function TopicForm({ rooms, defaultRoomId, onDone }: { rooms: Room[]; defaultRoomId: string | null; onDone: () => void }) {
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<string>("mobler");
-  const [roomId, setRoomId] = useState<string | null>(defaultRoomId);
+export function TopicForm({ rooms, defaultRoomId, onDone, topic }: { rooms: Room[]; defaultRoomId: string | null; onDone: () => void; topic?: TopicSummary }) {
+  const [title, setTitle] = useState(topic?.title ?? "");
+  const [category, setCategory] = useState<string>(topic?.category ?? "mobler");
+  const [roomId, setRoomId] = useState<string | null>(topic?.roomId ?? defaultRoomId);
   const add = useAction(addTopic, [["topics"]]);
+  const edit = useAction(updateTopic, [["topics"], ["topic", topic?.id]]);
   const navigate = useNavigate();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
+    if (topic) {
+      edit.mutate({ id: topic.id, title: title.trim(), category, roomId }, { onSuccess: onDone });
+      return;
+    }
     add.mutate(
       { title: title.trim(), category, roomId },
       {
@@ -53,8 +58,8 @@ function TopicForm({ rooms, defaultRoomId, onDone }: { rooms: Room[]; defaultRoo
       <Field label="Rom (valgfritt)" htmlFor="topic-room">
         <RoomSelect id="topic-room" rooms={rooms} value={roomId} onChange={setRoomId} />
       </Field>
-      <Button type="submit" size="lg" disabled={add.isPending || !title.trim()}>
-        Opprett tema
+      <Button type="submit" size="lg" disabled={add.isPending || edit.isPending || !title.trim()}>
+        {topic ? "Lagre endringer" : "Opprett tema"}
       </Button>
     </form>
   );

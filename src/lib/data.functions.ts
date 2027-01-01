@@ -499,6 +499,16 @@ export const addTopic = createServerFn({ method: "POST" })
     return { id: topicId };
   });
 
+export const updateTopic = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id, title: text(200).min(1), category: text(20).min(1), roomId: optId }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    await ownTopic(me.homeId, data.id);
+    await q(`update topics set title = $1, category = $2, room_id = $3 where id = $4 and home_id = $5`,
+      [data.title, data.category, await ownRoom(me.homeId, data.roomId), data.id, me.homeId]);
+    return { ok: true };
+  });
+
 export const deleteTopic = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id }).parse(d))
   .handler(async ({ data }) => {
@@ -576,6 +586,16 @@ export const addProposal = createServerFn({ method: "POST" })
     return { id: proposalId };
   });
 
+export const updateProposal = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id, title: text(200).min(1), note: text(2000), url: text(1000), price, fileId: optId }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    const proposal = await ownProposal(me.homeId, data.id);
+    await q(`update proposals set title = $1, note = $2, url = $3, price = $4, file_id = $5 where id = $6`,
+      [data.title, data.note, data.url, data.price, await ownFile(me.homeId, data.fileId), proposal.id]);
+    return { ok: true };
+  });
+
 export const deleteProposal = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id }).parse(d))
   .handler(async ({ data }) => {
@@ -623,6 +643,20 @@ export const addComment = createServerFn({ method: "POST" })
       body: `${me.name}: ${data.body || "la ved en fil"}`.slice(0, 160),
       url: `/drofting/${topic.id}`,
     });
+    return { ok: true };
+  });
+
+export const updateComment = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id, body: text(4000), fileId: optId }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    const rows = await q<{ id: string }>(
+      `select c.id from comments c join topics t on t.id = c.topic_id where c.id = $1 and t.home_id = $2`,
+      [data.id, me.homeId]);
+    if (!rows[0]) throw new Error("Kommentaren finnes ikke");
+    const fileId = await ownFile(me.homeId, data.fileId);
+    if (!data.body && !fileId) throw new Error("Tom kommentar");
+    await q(`update comments set body = $1, file_id = $2 where id = $3`, [data.body, fileId, data.id]);
     return { ok: true };
   });
 

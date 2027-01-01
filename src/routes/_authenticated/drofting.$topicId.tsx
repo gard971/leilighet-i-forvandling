@@ -3,9 +3,10 @@ import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-ro
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { nb } from "date-fns/locale";
-import { ArrowLeft, Check, ExternalLink, Plus, Send, ShoppingCart, ThumbsUp, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Pencil, Plus, Send, ShoppingCart, ThumbsUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { AttachmentView, Field, FilePicker, FormSheet, PersonDot, RoomChip } from "@/components/app/basics";
+import { TopicForm } from "@/components/app/topics";
 import { Confirm } from "@/components/app/confirm";
 import { RouteError, RouteNotFound } from "@/components/app/route-states";
 import { Button } from "@/components/ui/button";
@@ -21,11 +22,13 @@ import {
   deleteTopic,
   proposalToShopping,
   toggleVote,
+  updateProposal,
+  updateComment,
 } from "@/lib/data.functions";
 import { pageHead } from "@/lib/head";
 import { roomsQuery, topicQuery } from "@/lib/queries";
 import { formatKr } from "@/lib/shopping-totals";
-import type { Attachment, Proposal } from "@/lib/types";
+import type { Attachment, Proposal, TopicComment } from "@/lib/types";
 
 export const Route = createFileRoute("/_authenticated/drofting/$topicId")({
   head: () => pageHead("Drøfting", "Forslag og kommentarer i temaet."),
@@ -42,18 +45,28 @@ export const Route = createFileRoute("/_authenticated/drofting/$topicId")({
   notFoundComponent: RouteNotFound,
 });
 
-function ProposalForm({ topicId, onDone }: { topicId: string; onDone: () => void }) {
-  const [title, setTitle] = useState("");
-  const [note, setNote] = useState("");
-  const [url, setUrl] = useState("");
-  const [price, setPrice] = useState("");
-  const [file, setFile] = useState<Attachment | null>(null);
+function ProposalForm({ topicId, onDone, proposal }: { topicId: string; onDone: () => void; proposal?: Proposal }) {
+  const [title, setTitle] = useState(proposal?.title ?? "");
+  const [note, setNote] = useState(proposal?.note ?? "");
+  const [url, setUrl] = useState(proposal?.url ?? "");
+  const [price, setPrice] = useState(proposal?.price != null ? String(proposal.price) : "");
+  const [file, setFile] = useState<Attachment | null>(proposal?.file ?? null);
   const add = useAction(addProposal, [["topic", topicId], ["topics"]]);
+  const edit = useAction(updateProposal, [["topic", topicId], ["topics"]]);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
     const parsed = Number(price.replace(/\s/g, "").replace(",", "."));
+    const values = {
+        title: title.trim(), note: note.trim(), url: url.trim(),
+        price: price.trim() && Number.isFinite(parsed) && parsed >= 0 ? parsed : null,
+        fileId: file?.fileId ?? null,
+    };
+    if (proposal) {
+      edit.mutate({ id: proposal.id, ...values }, { onSuccess: onDone });
+      return;
+    }
     add.mutate(
       {
         topicId,
@@ -86,14 +99,15 @@ function ProposalForm({ topicId, onDone }: { topicId: string; onDone: () => void
       <Field label="Kommentar" htmlFor="proposal-note">
         <Textarea id="proposal-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="text-base" />
       </Field>
-      <Button type="submit" size="lg" disabled={add.isPending || !title.trim()}>
-        Legg til forslag
+      <Button type="submit" size="lg" disabled={add.isPending || edit.isPending || !title.trim()}>
+        {proposal ? "Lagre endringer" : "Legg til forslag"}
       </Button>
     </form>
   );
 }
 
 function ProposalCard({ topicId, proposal }: { topicId: string; proposal: Proposal }) {
+  const [editing, setEditing] = useState(false);
   const keys = [["topic", topicId], ["topics"]];
   const vote = useAction(toggleVote, keys);
   const choose = useAction(chooseProposal, keys);
@@ -159,6 +173,9 @@ function ProposalCard({ topicId, proposal }: { topicId: string; proposal: Propos
               Velg dette
             </Button>
           )}
+          <Button variant="ghost" size="sm" aria-label={`Rediger forslag: ${proposal.title}`} onClick={() => setEditing(true)}>
+            <Pencil className="size-4" /> Rediger
+          </Button>
           <Confirm
             trigger={
               <Button variant="ghost" size="icon" className="ml-auto text-muted-foreground" aria-label={`Slett forslag: ${proposal.title}`}>
@@ -172,7 +189,28 @@ function ProposalCard({ topicId, proposal }: { topicId: string; proposal: Propos
           />
         </div>
       </div>
+      <FormSheet open={editing} onOpenChange={setEditing} title="Rediger forslag">
+        {editing ? <ProposalForm topicId={topicId} proposal={proposal} onDone={() => setEditing(false)} /> : null}
+      </FormSheet>
     </li>
+  );
+}
+
+function CommentForm({ topicId, comment, onDone }: { topicId: string; comment: TopicComment; onDone: () => void }) {
+  const [body, setBody] = useState(comment.body);
+  const [file, setFile] = useState<Attachment | null>(comment.file);
+  const edit = useAction(updateComment, [["topic", topicId], ["topics"]]);
+  return (
+    <form className="grid gap-4" onSubmit={(e) => {
+      e.preventDefault();
+      edit.mutate({ id: comment.id, body: body.trim(), fileId: file?.fileId ?? null }, { onSuccess: onDone });
+    }}>
+      <Field label="Kommentar" htmlFor="edit-comment-body">
+        <Textarea id="edit-comment-body" value={body} onChange={(e) => setBody(e.target.value)} rows={4} className="text-base" />
+      </Field>
+      <FilePicker value={file} onChange={setFile} label="Legg ved bilde eller fil" />
+      <Button type="submit" size="lg" disabled={edit.isPending || (!body.trim() && !file)}>Lagre endringer</Button>
+    </form>
   );
 }
 
@@ -182,6 +220,8 @@ function TopicPage() {
   const { data: rooms } = useSuspenseQuery(roomsQuery);
   const navigate = useNavigate();
   const [adding, setAdding] = useState(false);
+  const [editingTopic, setEditingTopic] = useState(false);
+  const [editingComment, setEditingComment] = useState<TopicComment | null>(null);
   const [body, setBody] = useState("");
   const [file, setFile] = useState<Attachment | null>(null);
   const comment = useAction(addComment, [["topic", topicId], ["topics"]]);
@@ -212,6 +252,8 @@ function TopicPage() {
             <ArrowLeft className="size-4" /> Drøfting
           </Link>
         </Button>
+        <div className="flex items-center gap-1">
+        <Button variant="ghost" size="sm" onClick={() => setEditingTopic(true)}><Pencil className="size-4" /> Rediger tema</Button>
         <Confirm
           trigger={
             <Button variant="ghost" size="sm" className="text-muted-foreground">
@@ -223,6 +265,7 @@ function TopicPage() {
           action="Slett"
           onConfirm={() => removeTopic.mutate({ id: topicId }, { onSuccess: () => void navigate({ to: "/drofting" }) })}
         />
+        </div>
       </div>
       <header className="px-4 pt-1 pb-4">
         <h1 className="text-3xl font-bold text-foreground">{topic.title}</h1>
@@ -263,6 +306,7 @@ function TopicPage() {
                     <span className="font-semibold text-foreground">{c.createdBy ?? "Ukjent"}</span>{" "}
                     <span suppressHydrationWarning>{formatDistanceToNow(new Date(c.createdAt), { locale: nb, addSuffix: true })}</span>
                   </p>
+                  <Button variant="ghost" size="sm" className="mt-1" aria-label={`Rediger kommentar: ${c.body || "Vedlegg"}`} onClick={() => setEditingComment(c)}><Pencil className="size-3.5" /> Rediger</Button>
                   {c.body ? <p className="mt-0.5 text-base whitespace-pre-wrap text-foreground">{c.body}</p> : null}
                   {c.file ? (
                     <div className="mt-2">
@@ -285,6 +329,12 @@ function TopicPage() {
         </form>
       </section>
 
+      <FormSheet open={editingTopic} onOpenChange={setEditingTopic} title="Rediger tema">
+        {editingTopic ? <TopicForm rooms={rooms} topic={topic} defaultRoomId={topic.roomId} onDone={() => setEditingTopic(false)} /> : null}
+      </FormSheet>
+      <FormSheet open={editingComment !== null} onOpenChange={(open) => { if (!open) setEditingComment(null); }} title="Rediger kommentar">
+        {editingComment ? <CommentForm topicId={topicId} comment={editingComment} onDone={() => setEditingComment(null)} /> : null}
+      </FormSheet>
       <FormSheet open={adding} onOpenChange={setAdding} title="Nytt forslag">
         {adding ? <ProposalForm topicId={topicId} onDone={() => setAdding(false)} /> : null}
       </FormSheet>

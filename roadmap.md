@@ -14,6 +14,8 @@ Ferdig: målestokk fra én målt vegg og takhøyde, «stå i rommet», veggfarge
 
 Ferdig: gjøremål kan prioriteres med opp/ned eller langt trykk og dra-og-slipp, kobles i nummererte rekker som flyttes samlet, og må fullføres i rekkefølge; kontrollert med tester og i nettleser.
 
+Ferdig: redigering av temaer, forslag og kommentarer i drøfting; lagring, bevaring av stemmer/valg og mobilvisning kontrollert.
+
 Åpent, venter på eieren:
 
 - [ ] Målestokk, romvisning og møbeldraing med finger må prøves på en ekte telefon og mot den ekte plantegningen.
