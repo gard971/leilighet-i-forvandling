@@ -49,11 +49,26 @@ function RoomPage() {
         <h1 className="min-w-0 truncate text-3xl font-bold text-foreground">{room.name}</h1>
       </header>
       <h2 className="px-5 pb-2 text-lg font-semibold text-foreground">Gjøremål</h2>
-      <TaskSection tasks={tasks.filter((t) => t.roomId === roomId)} rooms={rooms} defaultRoomId={roomId} showRoom={false} />
+      <TaskSection
+        tasks={tasks.filter((t) => t.roomId === roomId)}
+        allTasks={tasks}
+        rooms={rooms}
+        defaultRoomId={roomId}
+        showRoom={false}
+      />
       <h2 className="px-5 pt-7 pb-2 text-lg font-semibold text-foreground">Drøfting</h2>
-      <TopicSection topics={topics.filter((t) => t.roomId === roomId)} rooms={rooms} defaultRoomId={roomId} />
+      <TopicSection
+        topics={topics.filter((t) => t.roomId === roomId)}
+        rooms={rooms}
+        defaultRoomId={roomId}
+      />
       <h2 className="px-5 pt-7 pb-2 text-lg font-semibold text-foreground">Handleliste</h2>
-      <ShoppingSection items={items.filter((i) => i.roomId === roomId)} rooms={rooms} groupBy="ingen" defaultRoomId={roomId} />
+      <ShoppingSection
+        items={items.filter((i) => i.roomId === roomId)}
+        rooms={rooms}
+        groupBy="ingen"
+        defaultRoomId={roomId}
+      />
     </div>
   );
 }

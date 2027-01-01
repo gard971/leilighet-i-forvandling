@@ -21,6 +21,8 @@ export interface Task {
   done: boolean;
   createdBy: string | null;
   createdAt: string;
+  /** Tasks with the same group id move together and must be completed in order. */
+  groupId: string | null;
 }
 
 export interface ShoppingItem {

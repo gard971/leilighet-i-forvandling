@@ -4,6 +4,13 @@ import { requireMember } from "./auth.server";
 import { COLORS } from "./constants";
 import { newId, q } from "./db.server";
 import { notify, notifyShoppingAdded } from "./push.server";
+import {
+  changeTaskDone,
+  cleanupTaskGroup,
+  linkTasks,
+  moveTaskOrder,
+  unlinkTask as unlinkTaskOrder,
+} from "./task-order.server";
 import type {
   Attachment,
   Point,
@@ -62,7 +69,12 @@ export const getRooms = createServerFn({ method: "GET" }).handler(async (): Prom
     `select id, name, color, polygon from rooms where home_id = $1 order by created_at`,
     [me.homeId],
   );
-  return rows.map((r) => ({ id: r.id, name: r.name, color: r.color, polygon: parsePolygon(r.polygon) }));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    color: r.color,
+    polygon: parsePolygon(r.polygon),
+  }));
 });
 
 export const saveRoom = createServerFn({ method: "POST" })
@@ -70,10 +82,17 @@ export const saveRoom = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const me = await requireMember();
     if (data.id) {
-      await q(`update rooms set name = $1 where id = $2 and home_id = $3`, [data.name, data.id, me.homeId]);
+      await q(`update rooms set name = $1 where id = $2 and home_id = $3`, [
+        data.name,
+        data.id,
+        me.homeId,
+      ]);
       return { id: data.id };
     }
-    const count = await q<{ n: number }>(`select count(*)::int as n from rooms where home_id = $1`, [me.homeId]);
+    const count = await q<{ n: number }>(
+      `select count(*)::int as n from rooms where home_id = $1`,
+      [me.homeId],
+    );
     const color = COLORS[(count[0]?.n ?? 0) % COLORS.length] ?? COLORS[0];
     const roomId = newId();
     await q(`insert into rooms (id, home_id, name, color) values ($1, $2, $3, $4)`, [
@@ -98,12 +117,20 @@ export const deleteRoom = createServerFn({ method: "POST" })
 export const getTasks = createServerFn({ method: "GET" }).handler(async (): Promise<Task[]> => {
   const me = await requireMember();
   const rows = await q<
-    FileCols & { id: string; title: string; room_id: string | null; done: boolean; created_by: string | null; created_at: string }
+    FileCols & {
+      id: string;
+      title: string;
+      room_id: string | null;
+      done: boolean;
+      created_by: string | null;
+      created_at: string;
+      group_id: string | null;
+    }
   >(
-    `select t.id, t.title, t.room_id, t.done, t.created_at, m.name as created_by,
+    `select t.id, t.title, t.room_id, t.done, t.created_at, t.group_id, m.name as created_by,
             t.file_id, f.name as file_name, f.mime as file_mime
      from tasks t left join members m on m.id = t.created_by left join files f on f.id = t.file_id
-     where t.home_id = $1 order by t.done, t.created_at desc`,
+     where t.home_id = $1 order by t.sort_order, t.created_at desc, t.id`,
     [me.homeId],
   );
   return rows.map((r) => ({
@@ -114,35 +141,75 @@ export const getTasks = createServerFn({ method: "GET" }).handler(async (): Prom
     done: r.done,
     createdBy: r.created_by,
     createdAt: r.created_at,
+    groupId: r.group_id,
   }));
 });
 
 export const addTask = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ title: text(300).min(1), roomId: optId, fileId: optId }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({ title: text(300).min(1), roomId: optId, fileId: optId, linkTo: id.optional() })
+      .parse(d),
+  )
   .handler(async ({ data }) => {
     const me = await requireMember();
     const taskId = newId();
     await q(
-      `insert into tasks (id, home_id, title, room_id, file_id, created_by) values ($1, $2, $3, $4, $5, $6)`,
-      [taskId, me.homeId, data.title, await ownRoom(me.homeId, data.roomId), await ownFile(me.homeId, data.fileId), me.id],
+      `insert into tasks (id, home_id, title, room_id, file_id, created_by, sort_order)
+       values ($1, $2, $3, $4, $5, $6, (select coalesce(min(sort_order), 1) - 1 from tasks where home_id = $2))`,
+      [
+        taskId,
+        me.homeId,
+        data.title,
+        await ownRoom(me.homeId, data.roomId),
+        await ownFile(me.homeId, data.fileId),
+        me.id,
+      ],
     );
-    notify(me, "task_new", { title: "Nytt gjøremål", body: `${me.name}: ${data.title}`, url: "/gjoremal" });
+    if (data.linkTo) await linkTasks(me.homeId, taskId, data.linkTo);
+    notify(me, "task_new", {
+      title: "Nytt gjøremål",
+      body: `${me.name}: ${data.title}`,
+      url: "/gjoremal",
+    });
     return { id: taskId };
   });
 
 export const updateTask = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z.object({ id, title: text(300).min(1), roomId: optId, fileId: optId }).parse(d),
+    z
+      .object({ id, title: text(300).min(1), roomId: optId, fileId: optId, linkTo: id.optional() })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const me = await requireMember();
-    await q(`update tasks set title = $1, room_id = $2, file_id = $3 where id = $4 and home_id = $5`, [
-      data.title,
-      await ownRoom(me.homeId, data.roomId),
-      await ownFile(me.homeId, data.fileId),
-      data.id,
-      me.homeId,
-    ]);
+    await q(
+      `update tasks set title = $1, room_id = $2, file_id = $3 where id = $4 and home_id = $5`,
+      [
+        data.title,
+        await ownRoom(me.homeId, data.roomId),
+        await ownFile(me.homeId, data.fileId),
+        data.id,
+        me.homeId,
+      ],
+    );
+    if (data.linkTo) await linkTasks(me.homeId, data.id, data.linkTo);
+    return { ok: true };
+  });
+
+export const moveTask = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id, direction: z.enum(["up", "down"]) }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    await moveTaskOrder(me.homeId, data.id, data.direction);
+    return { ok: true };
+  });
+
+export const unlinkTask = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id }).parse(d))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    await unlinkTaskOrder(me.homeId, data.id);
     return { ok: true };
   });
 
@@ -150,14 +217,13 @@ export const setTaskDone = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id, done: z.boolean() }).parse(d))
   .handler(async ({ data }) => {
     const me = await requireMember();
-    const rows = await q<{ title: string }>(
-      `update tasks set done = $1, done_at = case when $1 then now() else null end
-       where id = $2 and home_id = $3 and done <> $1 returning title`,
-      [data.done, data.id, me.homeId],
-    );
-    const task = rows[0];
+    const task = await changeTaskDone(me.homeId, data.id, data.done);
     if (task && data.done) {
-      notify(me, "task_done", { title: "Gjøremål fullført", body: `${me.name}: ${task.title}`, url: "/gjoremal" });
+      notify(me, "task_done", {
+        title: "Gjøremål fullført",
+        body: `${me.name}: ${task.title}`,
+        url: "/gjoremal",
+      });
     }
     return { ok: true };
   });
@@ -166,7 +232,12 @@ export const deleteTask = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id }).parse(d))
   .handler(async ({ data }) => {
     const me = await requireMember();
+    const rows = await q<{ group_id: string | null }>(
+      `select group_id from tasks where id = $1 and home_id = $2`,
+      [data.id, me.homeId],
+    );
     await q(`delete from tasks where id = $1 and home_id = $2`, [data.id, me.homeId]);
+    await cleanupTaskGroup(me.homeId, rows[0]?.group_id ?? null);
     return { ok: true };
   });
 
@@ -182,34 +253,44 @@ const itemFields = {
   note: text(1000),
 };
 
-export const getShopping = createServerFn({ method: "GET" }).handler(async (): Promise<ShoppingItem[]> => {
-  const me = await requireMember();
-  const rows = await q<
-    FileCols & {
-      id: string; name: string; quantity: string; room_id: string | null; store: string;
-      price: number | null; url: string; note: string; bought: boolean; created_by: string | null;
-    }
-  >(
-    `select s.id, s.name, s.quantity, s.room_id, s.store, s.price, s.url, s.note, s.bought,
+export const getShopping = createServerFn({ method: "GET" }).handler(
+  async (): Promise<ShoppingItem[]> => {
+    const me = await requireMember();
+    const rows = await q<
+      FileCols & {
+        id: string;
+        name: string;
+        quantity: string;
+        room_id: string | null;
+        store: string;
+        price: number | null;
+        url: string;
+        note: string;
+        bought: boolean;
+        created_by: string | null;
+      }
+    >(
+      `select s.id, s.name, s.quantity, s.room_id, s.store, s.price, s.url, s.note, s.bought,
             m.name as created_by, s.file_id, f.name as file_name, f.mime as file_mime
      from shopping_items s left join members m on m.id = s.created_by left join files f on f.id = s.file_id
      where s.home_id = $1 order by s.bought, s.created_at desc`,
-    [me.homeId],
-  );
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    quantity: r.quantity,
-    roomId: r.room_id,
-    store: r.store,
-    price: r.price,
-    url: r.url,
-    note: r.note,
-    file: att(r),
-    bought: r.bought,
-    createdBy: r.created_by,
-  }));
-});
+      [me.homeId],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      quantity: r.quantity,
+      roomId: r.room_id,
+      store: r.store,
+      price: r.price,
+      url: r.url,
+      note: r.note,
+      file: att(r),
+      bought: r.bought,
+      createdBy: r.created_by,
+    }));
+  },
+);
 
 export const addItem = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object(itemFields).parse(d))
@@ -219,7 +300,18 @@ export const addItem = createServerFn({ method: "POST" })
     await q(
       `insert into shopping_items (id, home_id, name, quantity, room_id, store, price, url, note, created_by)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-      [itemId, me.homeId, data.name, data.quantity, await ownRoom(me.homeId, data.roomId), data.store, data.price, data.url, data.note, me.id],
+      [
+        itemId,
+        me.homeId,
+        data.name,
+        data.quantity,
+        await ownRoom(me.homeId, data.roomId),
+        data.store,
+        data.price,
+        data.url,
+        data.note,
+        me.id,
+      ],
     );
     notifyShoppingAdded(me, data.name);
     return { id: itemId };
@@ -232,7 +324,17 @@ export const updateItem = createServerFn({ method: "POST" })
     await q(
       `update shopping_items set name = $1, quantity = $2, room_id = $3, store = $4, price = $5, url = $6, note = $7
        where id = $8 and home_id = $9`,
-      [data.name, data.quantity, await ownRoom(me.homeId, data.roomId), data.store, data.price, data.url, data.note, data.id, me.homeId],
+      [
+        data.name,
+        data.quantity,
+        await ownRoom(me.homeId, data.roomId),
+        data.store,
+        data.price,
+        data.url,
+        data.note,
+        data.id,
+        me.homeId,
+      ],
     );
     return { ok: true };
   });
@@ -260,8 +362,14 @@ export const deleteItem = createServerFn({ method: "POST" })
 /* ---------- Discussions ---------- */
 
 interface TopicRow {
-  id: string; title: string; category: string; room_id: string | null;
-  chosen_proposal_id: string | null; created_by: string | null; proposals: number; comments: number;
+  id: string;
+  title: string;
+  category: string;
+  room_id: string | null;
+  chosen_proposal_id: string | null;
+  created_by: string | null;
+  proposals: number;
+  comments: number;
 }
 
 const TOPIC_SQL = `select t.id, t.title, t.category, t.room_id, t.chosen_proposal_id, m.name as created_by,
@@ -282,26 +390,37 @@ function topicSummary(r: TopicRow): TopicSummary {
   };
 }
 
-export const getTopics = createServerFn({ method: "GET" }).handler(async (): Promise<TopicSummary[]> => {
-  const me = await requireMember();
-  const rows = await q<TopicRow>(
-    `${TOPIC_SQL} where t.home_id = $1 order by (t.chosen_proposal_id is not null), t.created_at desc`,
-    [me.homeId],
-  );
-  return rows.map(topicSummary);
-});
+export const getTopics = createServerFn({ method: "GET" }).handler(
+  async (): Promise<TopicSummary[]> => {
+    const me = await requireMember();
+    const rows = await q<TopicRow>(
+      `${TOPIC_SQL} where t.home_id = $1 order by (t.chosen_proposal_id is not null), t.created_at desc`,
+      [me.homeId],
+    );
+    return rows.map(topicSummary);
+  },
+);
 
 export const getTopic = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ id: z.string() }).parse(d))
   .handler(async ({ data }): Promise<TopicDetail | null> => {
     const me = await requireMember();
-    const rows = await q<TopicRow>(`${TOPIC_SQL} where t.home_id = $1 and t.id = $2`, [me.homeId, data.id]);
+    const rows = await q<TopicRow>(`${TOPIC_SQL} where t.home_id = $1 and t.id = $2`, [
+      me.homeId,
+      data.id,
+    ]);
     const topic = rows[0];
     if (!topic) return null;
     const proposals = await q<
       FileCols & {
-        id: string; title: string; note: string; url: string; price: number | null;
-        created_by: string | null; votes: number; voted: boolean;
+        id: string;
+        title: string;
+        note: string;
+        url: string;
+        price: number | null;
+        created_by: string | null;
+        votes: number;
+        voted: boolean;
       }
     >(
       `select p.id, p.title, p.note, p.url, p.price, m.name as created_by,
@@ -313,7 +432,13 @@ export const getTopic = createServerFn({ method: "GET" })
       [topic.id, me.id],
     );
     const comments = await q<
-      FileCols & { id: string; body: string; created_by: string | null; color: string | null; created_at: string }
+      FileCols & {
+        id: string;
+        body: string;
+        created_by: string | null;
+        color: string | null;
+        created_at: string;
+      }
     >(
       `select c.id, c.body, c.created_at, m.name as created_by, m.color,
               c.file_id, f.name as file_name, f.mime as file_mime
@@ -345,19 +470,21 @@ export const getTopic = createServerFn({ method: "GET" })
   });
 
 export const addTopic = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ title: text(200).min(1), category: text(20).min(1), roomId: optId }).parse(d))
+  .inputValidator((d) =>
+    z.object({ title: text(200).min(1), category: text(20).min(1), roomId: optId }).parse(d),
+  )
   .handler(async ({ data }) => {
     const me = await requireMember();
     const topicId = newId();
-    await q(`insert into topics (id, home_id, title, category, room_id, created_by) values ($1, $2, $3, $4, $5, $6)`, [
-      topicId,
-      me.homeId,
-      data.title,
-      data.category,
-      await ownRoom(me.homeId, data.roomId),
-      me.id,
-    ]);
-    notify(me, "topic_new", { title: "Nytt drøftingstema", body: `${me.name}: ${data.title}`, url: `/drofting/${topicId}` });
+    await q(
+      `insert into topics (id, home_id, title, category, room_id, created_by) values ($1, $2, $3, $4, $5, $6)`,
+      [topicId, me.homeId, data.title, data.category, await ownRoom(me.homeId, data.roomId), me.id],
+    );
+    notify(me, "topic_new", {
+      title: "Nytt drøftingstema",
+      body: `${me.name}: ${data.title}`,
+      url: `/drofting/${topicId}`,
+    });
     return { id: topicId };
   });
 
@@ -370,10 +497,10 @@ export const deleteTopic = createServerFn({ method: "POST" })
   });
 
 async function ownTopic(homeId: string, topicId: string) {
-  const rows = await q<{ id: string; title: string }>(`select id, title from topics where id = $1 and home_id = $2`, [
-    topicId,
-    homeId,
-  ]);
+  const rows = await q<{ id: string; title: string }>(
+    `select id, title from topics where id = $1 and home_id = $2`,
+    [topicId, homeId],
+  );
   const topic = rows[0];
   if (!topic) throw new Error("Temaet finnes ikke");
   return topic;
@@ -381,8 +508,15 @@ async function ownTopic(homeId: string, topicId: string) {
 
 async function ownProposal(homeId: string, proposalId: string) {
   const rows = await q<{
-    id: string; topic_id: string; title: string; note: string; url: string; price: number | null;
-    file_id: string | null; room_id: string | null; topic_title: string;
+    id: string;
+    topic_id: string;
+    title: string;
+    note: string;
+    url: string;
+    price: number | null;
+    file_id: string | null;
+    room_id: string | null;
+    topic_title: string;
   }>(
     `select p.id, p.topic_id, p.title, p.note, p.url, p.price, p.file_id, t.room_id, t.title as topic_title
      from proposals p join topics t on t.id = p.topic_id where p.id = $1 and t.home_id = $2`,
@@ -395,7 +529,16 @@ async function ownProposal(homeId: string, proposalId: string) {
 
 export const addProposal = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z.object({ topicId: id, title: text(200).min(1), note: text(2000), url: text(1000), price, fileId: optId }).parse(d),
+    z
+      .object({
+        topicId: id,
+        title: text(200).min(1),
+        note: text(2000),
+        url: text(1000),
+        price,
+        fileId: optId,
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
     const me = await requireMember();
@@ -403,7 +546,16 @@ export const addProposal = createServerFn({ method: "POST" })
     const proposalId = newId();
     await q(
       `insert into proposals (id, topic_id, title, note, url, price, file_id, created_by) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [proposalId, topic.id, data.title, data.note, data.url, data.price, await ownFile(me.homeId, data.fileId), me.id],
+      [
+        proposalId,
+        topic.id,
+        data.title,
+        data.note,
+        data.url,
+        data.price,
+        await ownFile(me.homeId, data.fileId),
+        me.id,
+      ],
     );
     notify(me, "proposal_new", {
       title: `Nytt forslag: ${topic.title}`,
@@ -418,10 +570,10 @@ export const deleteProposal = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const me = await requireMember();
     const proposal = await ownProposal(me.homeId, data.id);
-    await q(`update topics set chosen_proposal_id = null where id = $1 and chosen_proposal_id = $2`, [
-      proposal.topic_id,
-      proposal.id,
-    ]);
+    await q(
+      `update topics set chosen_proposal_id = null where id = $1 and chosen_proposal_id = $2`,
+      [proposal.topic_id, proposal.id],
+    );
     await q(`delete from proposals where id = $1`, [proposal.id]);
     return { ok: true };
   });
@@ -431,15 +583,15 @@ export const toggleVote = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const me = await requireMember();
     const proposal = await ownProposal(me.homeId, data.proposalId);
-    const removed = await q(`delete from proposal_votes where proposal_id = $1 and member_id = $2 returning 1 as x`, [
-      proposal.id,
-      me.id,
-    ]);
+    const removed = await q(
+      `delete from proposal_votes where proposal_id = $1 and member_id = $2 returning 1 as x`,
+      [proposal.id, me.id],
+    );
     if (removed.length === 0) {
-      await q(`insert into proposal_votes (proposal_id, member_id) values ($1, $2) on conflict do nothing`, [
-        proposal.id,
-        me.id,
-      ]);
+      await q(
+        `insert into proposal_votes (proposal_id, member_id) values ($1, $2) on conflict do nothing`,
+        [proposal.id, me.id],
+      );
     }
     return { ok: true };
   });
@@ -451,13 +603,10 @@ export const addComment = createServerFn({ method: "POST" })
     const topic = await ownTopic(me.homeId, data.topicId);
     const fileId = await ownFile(me.homeId, data.fileId);
     if (!data.body && !fileId) throw new Error("Tom kommentar");
-    await q(`insert into comments (id, topic_id, body, file_id, created_by) values ($1, $2, $3, $4, $5)`, [
-      newId(),
-      topic.id,
-      data.body,
-      fileId,
-      me.id,
-    ]);
+    await q(
+      `insert into comments (id, topic_id, body, file_id, created_by) values ($1, $2, $3, $4, $5)`,
+      [newId(), topic.id, data.body, fileId, me.id],
+    );
     notify(me, "comment_new", {
       title: topic.title,
       body: `${me.name}: ${data.body || "la ved en fil"}`.slice(0, 160),
@@ -494,7 +643,17 @@ export const proposalToShopping = createServerFn({ method: "POST" })
     await q(
       `insert into shopping_items (id, home_id, name, room_id, price, url, note, file_id, created_by)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [newId(), me.homeId, p.title, p.room_id, p.price, p.url, `Fra drøfting: ${p.topic_title}`, p.file_id, me.id],
+      [
+        newId(),
+        me.homeId,
+        p.title,
+        p.room_id,
+        p.price,
+        p.url,
+        `Fra drøfting: ${p.topic_title}`,
+        p.file_id,
+        me.id,
+      ],
     );
     notifyShoppingAdded(me, p.title);
     return { ok: true };

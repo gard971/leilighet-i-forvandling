@@ -12,6 +12,8 @@ Ferdig: navneliste ved innlogging (vises først når koden eller invitasjonen er
 
 Ferdig: målestokk fra én målt vegg og takhøyde, «stå i rommet», veggfarger per rom (utvalg Jotun-farger + egen farge), enkle møbler og kjøkkeninnredning som kan dras og festes til vegg; kontrollert med tester og i nettleser.
 
+Ferdig: gjøremål kan prioriteres med opp/ned, kobles i nummererte rekker som flyttes samlet, og må fullføres i rekkefølge; kontrollert med tester og i nettleser.
+
 Åpent, venter på eieren:
 
 - [ ] Målestokk, romvisning og møbeldraing med finger må prøves på en ekte telefon og mot den ekte plantegningen.

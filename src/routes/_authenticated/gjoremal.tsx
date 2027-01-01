@@ -11,14 +11,19 @@ export const Route = createFileRoute("/_authenticated/gjoremal")({
   head: () => pageHead("Gjøremål", "Alt som skal gjøres i oppussingen, rom for rom."),
   validateSearch: z.object({ rom: z.string().optional(), gruppert: z.boolean().optional() }),
   loader: ({ context }) =>
-    Promise.all([context.queryClient.ensureQueryData(tasksQuery), context.queryClient.ensureQueryData(roomsQuery)]),
+    Promise.all([
+      context.queryClient.ensureQueryData(tasksQuery),
+      context.queryClient.ensureQueryData(roomsQuery),
+    ]),
   component: TasksPage,
   errorComponent: RouteError,
   notFoundComponent: RouteNotFound,
 });
 
-const chip = "shrink-0 rounded-full border border-border bg-card px-3.5 py-1.5 text-sm font-medium text-foreground";
-const chipOn = "shrink-0 rounded-full border border-primary bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground";
+const chip =
+  "shrink-0 rounded-full border border-border bg-card px-3.5 py-1.5 text-sm font-medium text-foreground";
+const chipOn =
+  "shrink-0 rounded-full border border-primary bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground";
 
 function TasksPage() {
   const { data: tasks } = useSuspenseQuery(tasksQuery);
@@ -31,7 +36,10 @@ function TasksPage() {
 
   return (
     <>
-      <PageHeader title="Gjøremål" subtitle={openCount === 0 ? "Ingenting gjenstår" : `${openCount} gjenstår`} />
+      <PageHeader
+        title="Gjøremål"
+        subtitle={openCount === 0 ? "Ingenting gjenstår" : `${openCount} gjenstår`}
+      />
       <div className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none]">
         <Link to="/gjoremal" search={{}} className={!room && !grouped ? chipOn : chip}>
           Alle
@@ -40,12 +48,24 @@ function TasksPage() {
           Per rom
         </Link>
         {rooms.map((r) => (
-          <Link key={r.id} to="/gjoremal" search={{ rom: r.id }} className={room?.id === r.id ? chipOn : chip}>
+          <Link
+            key={r.id}
+            to="/gjoremal"
+            search={{ rom: r.id }}
+            className={room?.id === r.id ? chipOn : chip}
+          >
             {r.name}
           </Link>
         ))}
       </div>
-      <TaskSection tasks={shown} rooms={rooms} grouped={grouped} defaultRoomId={room?.id ?? null} showRoom={!room} />
+      <TaskSection
+        tasks={shown}
+        allTasks={tasks}
+        rooms={rooms}
+        grouped={grouped}
+        defaultRoomId={room?.id ?? null}
+        showRoom={!room}
+      />
     </>
   );
 }
