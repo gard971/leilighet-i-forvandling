@@ -1,7 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowRight, Bell, Check, CheckCheck, Cuboid, ListChecks, MessagesSquare, Paintbrush, Ruler, ShieldCheck, ShoppingCart, Smartphone, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { pageHead } from "@/lib/head";
+import { isStandalone } from "@/lib/push-client";
 
 export const Route = createFileRoute("/")({
   head: () => pageHead("Oppussing med oversikt", "Samle gjøremål, idéer og innkjøp for oppussingen. Utforsk plantegningen i 3D og planlegg sammen med husstanden i Rom for rom."),
@@ -18,6 +20,13 @@ const FEATURES = [
 ];
 
 function LandingPage() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    // Some phones keep the page they were installed from instead of start_url.
+    if (isStandalone()) void navigate({ to: "/gjoremal", replace: true });
+  }, [navigate]);
+
   return (
     <div className="min-h-dvh bg-background text-foreground">
       <a href="#innhold" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-card focus:p-3">Hopp til innhold</a>
