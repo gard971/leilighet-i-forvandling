@@ -9,6 +9,7 @@ import {
   cleanupTaskGroup,
   linkTasks,
   moveTaskOrder,
+  moveTaskToOrder,
   unlinkTask as unlinkTaskOrder,
 } from "./task-order.server";
 import type {
@@ -202,6 +203,16 @@ export const moveTask = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const me = await requireMember();
     await moveTaskOrder(me.homeId, data.id, data.direction);
+    return { ok: true };
+  });
+
+export const moveTaskTo = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ id, targetId: id, placement: z.enum(["before", "after"]) }).parse(d),
+  )
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    await moveTaskToOrder(me.homeId, data.id, data.targetId, data.placement);
     return { ok: true };
   });
 

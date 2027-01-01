@@ -1,5 +1,13 @@
-import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Link2, LockKeyhole, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  GripVertical,
+  Link2,
+  LockKeyhole,
+  Plus,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -15,6 +23,7 @@ import {
   addTask,
   deleteTask,
   moveTask,
+  moveTaskTo,
   setTaskDone,
   unlinkTask,
   updateTask,
@@ -24,12 +33,41 @@ import {
   reopenBlocker,
   taskBlocks,
   type TaskMoveDirection,
+  type TaskPlacement,
 } from "@/lib/task-order";
 import type { Attachment, Room, Task } from "@/lib/types";
 import { AttachmentView, Field, FilePicker, FormSheet, RoomChip, RoomSelect } from "./basics";
 
 const KEYS = [["tasks"]];
 const NO_LINK = "__none__";
+
+type TaskDragHandlers = {
+  onPointerDown: (event: React.PointerEvent<HTMLLIElement>) => void;
+  onPointerMove: (event: React.PointerEvent<HTMLLIElement>) => void;
+  onPointerUp: (event: React.PointerEvent<HTMLLIElement>) => void;
+  onPointerCancel: (event: React.PointerEvent<HTMLLIElement>) => void;
+  onContextMenu: (event: React.MouseEvent<HTMLLIElement>) => void;
+};
+
+interface DragState {
+  id: string;
+  groupId: string | null;
+  overId: string | null;
+  placement: TaskPlacement;
+}
+
+interface DragGesture {
+  pointerId: number;
+  id: string;
+  groupId: string | null;
+  element: HTMLLIElement;
+  startX: number;
+  startY: number;
+  active: boolean;
+  timer: number | null;
+  overId: string | null;
+  placement: TaskPlacement;
+}
 
 function TaskForm({
   task,
@@ -176,6 +214,9 @@ function TaskRow({
   onMove,
   movePending,
   reorderable,
+  dragHandlers,
+  isDragging,
+  dropPlacement,
 }: {
   task: Task;
   room: Room | undefined;
@@ -189,13 +230,20 @@ function TaskRow({
   onMove: (direction: TaskMoveDirection) => void;
   movePending: boolean;
   reorderable: boolean;
+  dragHandlers: TaskDragHandlers | null;
+  isDragging: boolean;
+  dropPlacement: TaskPlacement | null;
 }) {
   const toggle = useAction(setTaskDone, KEYS);
   const blocked = !task.done && blockedBy !== null;
   const reopenBlocked = task.done && reopenBlockedBy !== null;
   return (
     <li
-      className={`grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 ${groupSize > 1 ? "bg-brand/5" : ""}`}
+      data-task-id={task.id}
+      {...(dragHandlers ?? {})}
+      title={reorderable && !task.done ? "Hold inne og dra for å flytte" : undefined}
+      className={`grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-2.5 ${groupSize > 1 ? "bg-brand/5" : ""} ${isDragging ? "opacity-50" : ""} ${dropPlacement === "before" ? "border-t-2 border-brand" : dropPlacement === "after" ? "border-b-2 border-brand" : ""}`}
+      style={reorderable && !task.done ? { touchAction: "pan-y" } : undefined}
     >
       <Checkbox
         checked={task.done}
@@ -204,21 +252,33 @@ function TaskRow({
           if (!blocked && !reopenBlocked) toggle.mutate({ id: task.id, done: v === true });
         }}
         aria-label={`${task.done ? "Angre" : "Fullfør"}: ${task.title}`}
+        data-no-drag
         className="size-6 rounded-full"
       />
       <div className="min-w-0">
-        <button type="button" onClick={onOpen} className="block w-full min-w-0 text-left">
-          <span
-            className={`block truncate text-base ${task.done ? "text-muted-foreground line-through" : "font-medium text-foreground"}`}
-          >
-            {task.title}
-          </span>
-          {room ? (
-            <span className="mt-0.5 block">
-              <RoomChip room={room} />
+        <div className="flex min-w-0 items-start gap-1">
+          {reorderable && !task.done ? (
+            <span
+              data-drag-handle
+              className="mt-0.5 shrink-0 p-1 text-muted-foreground"
+              style={{ touchAction: "none" }}
+            >
+              <GripVertical className="size-4" />
             </span>
           ) : null}
-        </button>
+          <button type="button" onClick={onOpen} className="block min-w-0 flex-1 text-left">
+            <span
+              className={`block truncate text-base ${task.done ? "text-muted-foreground line-through" : "font-medium text-foreground"}`}
+            >
+              {task.title}
+            </span>
+            {room ? (
+              <span className="mt-0.5 block">
+                <RoomChip room={room} />
+              </span>
+            ) : null}
+          </button>
+        </div>
         {groupSize > 1 ? (
           <span className="mt-1 flex items-center gap-1 text-xs font-medium text-brand">
             <Link2 className="size-3" /> Steg {groupIndex + 1} av {groupSize} · flyttes sammen
@@ -237,12 +297,14 @@ function TaskRow({
         ) : null}
       </div>
       {task.file ? (
-        <AttachmentView file={task.file} className="size-11" />
+        <span data-no-drag>
+          <AttachmentView file={task.file} className="size-11" />
+        </span>
       ) : (
         <span className="size-1" />
       )}
       {reorderable && !task.done ? (
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col gap-0.5" data-no-drag>
           <Button
             type="button"
             variant="ghost"
@@ -291,12 +353,101 @@ export function TaskSection({
 }) {
   const [editing, setEditing] = useState<Task | "new" | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const dragGesture = useRef<DragGesture | null>(null);
+  const suppressClick = useRef<string | null>(null);
   const move = useAction(moveTask, KEYS);
+  const moveTo = useAction(moveTaskTo, KEYS);
   const orderedAll = allTasks ?? tasks;
   const roomOf = (id: string | null) => rooms.find((r) => r.id === id);
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
   const blocks = taskBlocks(orderedAll);
+  const movePending = move.isPending || moveTo.isPending;
+
+  function beginDrag(event: React.PointerEvent<HTMLLIElement>, task: Task) {
+    if (movePending || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if ((event.target as Element).closest("[data-no-drag]")) return;
+    const element = event.currentTarget;
+    const gesture: DragGesture = {
+      pointerId: event.pointerId,
+      id: task.id,
+      groupId: task.groupId,
+      element,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+      timer: null,
+      overId: null,
+      placement: "before",
+    };
+    gesture.timer = window.setTimeout(() => {
+      if (dragGesture.current !== gesture) return;
+      gesture.active = true;
+      element.style.touchAction = "none";
+      element.setPointerCapture(gesture.pointerId);
+      suppressClick.current = gesture.id;
+      setDrag({ id: gesture.id, groupId: gesture.groupId, overId: null, placement: "before" });
+    }, 400);
+    dragGesture.current = gesture;
+  }
+
+  function moveDrag(event: React.PointerEvent<HTMLLIElement>) {
+    const gesture = dragGesture.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (!gesture.active) {
+      if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 12) {
+        if (gesture.timer) window.clearTimeout(gesture.timer);
+        dragGesture.current = null;
+      }
+      return;
+    }
+    event.preventDefault();
+    if (event.clientY < 120) window.scrollBy({ top: -12 });
+    else if (event.clientY > window.innerHeight - 120) window.scrollBy({ top: 12 });
+    const row = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>("[data-task-id]");
+    const overId = row?.dataset["taskId"] ?? null;
+    if (!overId || overId === gesture.id) return;
+    const target = orderedAll.find((item) => item.id === overId);
+    if (target?.groupId && target.groupId === gesture.groupId) return;
+    const rect = row?.getBoundingClientRect();
+    if (!rect) return;
+    gesture.overId = overId;
+    gesture.placement = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+    setDrag({ id: gesture.id, groupId: gesture.groupId, overId, placement: gesture.placement });
+  }
+
+  function endDrag(event: React.PointerEvent<HTMLLIElement>, cancelled = false) {
+    const gesture = dragGesture.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.timer) window.clearTimeout(gesture.timer);
+    if (gesture.active && !cancelled && gesture.overId) {
+      moveTo.mutate({ id: gesture.id, targetId: gesture.overId, placement: gesture.placement });
+    }
+    dragGesture.current = null;
+    setDrag(null);
+    gesture.element.style.touchAction = "pan-y";
+    if (gesture.element.hasPointerCapture(event.pointerId))
+      gesture.element.releasePointerCapture(event.pointerId);
+    const draggedId = gesture.id;
+    window.setTimeout(() => {
+      if (suppressClick.current === draggedId) suppressClick.current = null;
+    }, 300);
+  }
+
+  function dragHandlers(task: Task): TaskDragHandlers {
+    return {
+      onPointerDown: (event) => beginDrag(event, task),
+      onPointerMove: moveDrag,
+      onPointerUp: (event) => endDrag(event),
+      onPointerCancel: (event) => endDrag(event, true),
+      onContextMenu: (event) => {
+        if (dragGesture.current?.active) event.preventDefault();
+      },
+    };
+  }
 
   const groups: { key: string; label: string | null; items: Task[] }[] = grouped
     ? [
@@ -320,7 +471,13 @@ export function TaskSection({
             key={t.id}
             task={t}
             room={showRoom && !grouped ? roomOf(t.roomId) : undefined}
-            onOpen={() => setEditing(t)}
+            onOpen={() => {
+              if (suppressClick.current === t.id) {
+                suppressClick.current = null;
+                return;
+              }
+              setEditing(t);
+            }}
             groupSize={group.length}
             groupIndex={groupIndex < 0 ? 0 : groupIndex}
             blockedBy={completionBlocker(orderedAll, t.id)}
@@ -328,8 +485,11 @@ export function TaskSection({
             canMoveUp={blockIndex > 0}
             canMoveDown={blockIndex >= 0 && blockIndex < blocks.length - 1}
             onMove={(direction) => move.mutate({ id: t.id, direction })}
-            movePending={move.isPending}
+            movePending={movePending}
             reorderable={reorderable}
+            dragHandlers={reorderable && !t.done ? dragHandlers(t) : null}
+            isDragging={drag?.groupId ? t.groupId === drag.groupId : drag?.id === t.id}
+            dropPlacement={drag?.overId === t.id ? drag.placement : null}
           />
         );
       })}
@@ -345,6 +505,11 @@ export function TaskSection({
       >
         <Plus className="size-5 text-brand" /> Nytt gjøremål
       </Button>
+      {open.length > 1 ? (
+        <p className="px-1 text-xs text-muted-foreground">
+          Hold inne drahåndtaket og dra for å prioritere. Koblede gjøremål flyttes samlet.
+        </p>
+      ) : null}
       {open.length === 0 ? (
         <p className="rounded-2xl bg-card/60 px-4 py-6 text-center text-sm text-muted-foreground">
           {done.length > 0 ? "Alt er gjort her. Godt jobbet!" : "Ingen gjøremål ennå."}

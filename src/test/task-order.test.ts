@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   completionBlocker,
   moveTaskItems,
+  moveTaskTo,
   reopenBlocker,
   taskBlocks,
   type TaskOrderItem,
@@ -27,6 +28,13 @@ describe("task priority and linked sequences", () => {
     ]);
     expect(moveTaskItems(items, "b", "down").map((t) => t.id)).toEqual(["a", "d", "b", "c"]);
     expect(moveTaskItems(items, "c", "up").map((t) => t.id)).toEqual(["b", "c", "a", "d"]);
+  });
+
+  it("drops a linked block before or after another block", () => {
+    const items = [task("a"), task("b", "group"), task("c", "group"), task("d")];
+    expect(moveTaskTo(items, "b", "d", "after").map((t) => t.id)).toEqual(["a", "d", "b", "c"]);
+    expect(moveTaskTo(items, "c", "a", "before").map((t) => t.id)).toEqual(["b", "c", "a", "d"]);
+    expect(moveTaskTo(items, "b", "c", "after")).toBe(items);
   });
 
   it("does not move past the ends of the list", () => {

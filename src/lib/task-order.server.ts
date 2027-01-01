@@ -2,8 +2,10 @@ import { newId, q } from "./db.server";
 import {
   completionBlocker,
   moveTaskItems,
+  moveTaskTo as moveTaskToItems,
   reopenBlocker,
   type TaskMoveDirection,
+  type TaskPlacement,
   type TaskOrderItem,
 } from "./task-order";
 
@@ -44,6 +46,17 @@ export async function moveTaskOrder(
 ): Promise<void> {
   const items = await orderedTasks(homeId);
   const next = moveTaskItems(items, id, direction);
+  if (next !== items) await saveOrder(homeId, next);
+}
+
+export async function moveTaskToOrder(
+  homeId: string,
+  id: string,
+  targetId: string,
+  placement: TaskPlacement,
+): Promise<void> {
+  const items = await orderedTasks(homeId);
+  const next = moveTaskToItems(items, id, targetId, placement);
   if (next !== items) await saveOrder(homeId, next);
 }
 

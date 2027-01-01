@@ -1,4 +1,5 @@
 export type TaskMoveDirection = "up" | "down";
+export type TaskPlacement = "before" | "after";
 
 export interface TaskOrderItem {
   id: string;
@@ -34,6 +35,27 @@ export function moveTaskItems<T extends TaskOrderItem>(
   next[index] = target;
   next[other] = current;
   return next.flat();
+}
+
+/** Move a task or its whole linked block before or after another block. */
+export function moveTaskTo<T extends TaskOrderItem>(
+  items: T[],
+  id: string,
+  targetId: string,
+  placement: TaskPlacement,
+): T[] {
+  if (id === targetId) return items;
+  const blocks = taskBlocks(items);
+  const from = blocks.findIndex((block) => block.some((item) => item.id === id));
+  const target = blocks.findIndex((block) => block.some((item) => item.id === targetId));
+  if (from < 0 || target < 0 || from === target) return items;
+  const moving = blocks[from];
+  if (!moving) return items;
+  const remaining = blocks.filter((_, index) => index !== from);
+  const targetIndex = remaining.findIndex((block) => block.some((item) => item.id === targetId));
+  if (targetIndex < 0) return items;
+  remaining.splice(placement === "before" ? targetIndex : targetIndex + 1, 0, moving);
+  return remaining.flat();
 }
 
 /** The first earlier, unfinished task in a linked sequence. */
